@@ -1,0 +1,26 @@
+services:
+  yagpmb:
+    build: .
+    image: yagpmb:latest
+    container_name: yagpmb
+    restart: unless-stopped
+    # Values come from yagpmb/.env (Compose also reads .env automatically).
+    env_file:
+      - .env
+    environment:
+      # SQLite lives in the named volume; the root filesystem is read-only.
+      DB_PATH: /data/yagpmb.db
+    volumes:
+      - yagpmb-data:/data
+    # No ports: the bot only makes outbound HTTPS calls to Mooted.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
+
+volumes:
+  yagpmb-data:

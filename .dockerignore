@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.freebuff
+dev
+data
+*.db
+*.db-shm
+*.db-wal
+/yagpmb
+/bin
+/dist
+Dockerfile
+docker-compose.yml

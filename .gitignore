@@ -1,0 +1,21 @@
+# Local secrets
+.env
+
+# Local dev data (SQLite database lives here for "go run .")
+dev/
+data/
+
+# Database files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Build output
+/yagpmb
+/bin/
+/dist/
+*.exe
+*.test
+*.out

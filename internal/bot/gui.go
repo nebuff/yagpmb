@@ -1,0 +1,970 @@
+package bot
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"yagpmb/internal/mooted"
+	"yagpmb/internal/store"
+)
+
+// The /gui command shows one hidden control panel message. Every view is built
+// from the database, so the bot keeps no session state. Buttons and select
+// menus carry the view and the target in their custom IDs (prefix "gui:").
+
+const (
+	guiPrefix     = "gui:"
+	guiCCModalID  = "gui:ccmodal"
+	guiEmbedColor = 0x5865f2
+)
+
+var (
+	// guiPanelPerms may open the home view.
+	guiPanelPerms = []string{"manageMessages", "manageChannels", "manageRoles", "manageCommunity"}
+	// guiLogsPerms may open the logging overview.
+	guiLogsPerms = []string{"manageMessages", "manageChannels", "manageCommunity"}
+	// guiAutorolePerms may change autoroles.
+	guiAutorolePerms = []string{"manageRoles", "manageCommunity"}
+	// guiManagePerms may change automod rules and custom commands.
+	guiManagePerms = []string{"manageMessages", "manageCommunity"}
+)
+
+// guiLogKinds lists the log types in panel order.
+var guiLogKinds = []struct {
+	Key   string
+	Label string
+	Hint  string
+}{
+	{"mod", "Mod log", "Where mod actions such as bans and warns are posted"},
+	{"join", "Join logs", "New members"},
+	{"leave", "Leave logs", "Members who leave"},
+	{"names", "Name change logs", "Nickname and username changes"},
+	{"messages", "Message logs", "Edited and deleted messages"},
+}
+
+// registerGUI adds the /gui command that opens the control panel.
+func (b *Bot) registerGUI() {
+	b.addCommand(&Command{
+		Name:        "gui",
+		Description: "Open the control panel to view and change server settings.",
+		Category:    "General",
+		Run:         (*Bot).cmdGUI,
+	})
+}
+
+func (b *Bot) cmdGUI(c *CmdCtx) error {
+	if c.interaction == nil {
+		b.reply(c, "Use `/gui` in a channel.")
+		return nil
+	}
+	ok, err := b.hasPermission(c.CommunityID, c.Author.ID, guiPanelPerms...)
+	if err != nil {
+		b.reply(c, "❌ Could not check your permissions: "+truncate(apiErrorText(err), 300))
+		return nil
+	}
+	if !ok {
+		b.reply(c, "❌ You need a manager permission (manage messages, channels, roles or community) to use the control panel.")
+		return nil
+	}
+	embed, comps := b.guiHomeView(c.CommunityID, "")
+	if err := b.guiOpen(c.interaction, embed, comps); err != nil {
+		return err
+	}
+	c.replied = true
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Interaction routing
+
+func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
+	if !strings.HasPrefix(in.CustomID, guiPrefix) {
+		return
+	}
+	rest := strings.TrimPrefix(in.CustomID, guiPrefix)
+	action := rest
+	arg := ""
+	if a, r, ok := strings.Cut(rest, ":"); ok {
+		action, arg = a, r
+	}
+	switch action {
+	case "home":
+		b.guiHandleHome(in)
+	case "logs":
+		b.guiHandleLogs(in)
+	case "logpick":
+		b.guiHandleLogPick(in)
+	case "logch":
+		b.guiHandleLogChannel(in, arg)
+	case "logoff":
+		b.guiHandleLogOff(in, arg)
+	case "autoroles":
+		b.guiHandleAutoroles(in)
+	case "aradd":
+		b.guiHandleAutoroleAdd(in)
+	case "arremove":
+		b.guiHandleAutoroleRemove(in)
+	case "automod":
+		b.guiHandleAutomodList(in)
+	case "amrule":
+		b.guiHandleAutomodRule(in)
+	case "amtoggle":
+		b.guiHandleAutomodToggle(in, arg)
+	case "amdel":
+		b.guiHandleAutomodDelete(in, arg)
+	case "cc":
+		b.guiHandleCCList(in)
+	case "ccpick":
+		b.guiHandleCCPick(in)
+	case "ccdel":
+		b.guiHandleCCDelete(in, arg)
+	case "ccadd":
+		b.guiHandleCCAdd(in)
+	default:
+		b.respondInteraction(in, "❌ This control is not supported. Run `/gui` again.")
+	}
+}
+
+func (b *Bot) handleModalSubmit(in *mooted.Interaction) {
+	if in.CustomID != guiCCModalID {
+		return
+	}
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	typ := strings.ToLower(strings.TrimSpace(in.Fields["type"]))
+	caseSensitive := false
+	if strings.HasSuffix(typ, "-cs") || strings.HasSuffix(typ, "_cs") || strings.HasSuffix(typ, " cs") {
+		caseSensitive = true
+		typ = strings.TrimSpace(typ[:len(typ)-3])
+	}
+	trigger := in.Fields["trigger"]
+	response := in.Fields["response"]
+	notice := ""
+	cc, errMsg, err := b.createCustomCommand(in.CommunityID, typ, trigger, response, caseSensitive)
+	switch {
+	case err != nil:
+		b.log.Warn("gui: add custom command", "err", err)
+		notice = "❌ Could not save the custom command."
+	case errMsg != "":
+		notice = "❌ " + errMsg
+	default:
+		notice = fmt.Sprintf("✅ Added custom command `#%d`.", cc.ID)
+	}
+	embed, comps := b.guiCustomCommandsView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+// guiAllowed checks the invoking member's permissions. When the member lacks
+// all of perms it replies with a hidden error and returns false.
+func (b *Bot) guiAllowed(in *mooted.Interaction, perms ...string) bool {
+	uid := in.UserID
+	if in.User.ID != 0 {
+		uid = in.User.ID
+	}
+	ok, err := b.hasPermission(in.CommunityID, uid, perms...)
+	if err != nil {
+		b.log.Warn("gui: permission check failed", "err", err)
+		b.respondInteraction(in, "❌ Could not check your permissions: "+truncate(apiErrorText(err), 300))
+		return false
+	}
+	if !ok {
+		b.respondInteraction(in, "❌ You don't have permission to do that.")
+		return false
+	}
+	return true
+}
+
+// guiOpen replies to /gui with the hidden control panel.
+func (b *Bot) guiOpen(in *mooted.Interaction, embed mooted.Embed, components []mooted.Component) error {
+	return b.api.RespondInteraction(string(in.ID), mooted.InteractionResponse{
+		Type:            "reply",
+		Ephemeral:       true,
+		Embeds:          []mooted.Embed{embed},
+		Components:      components,
+		AllowedMentions: mooted.NoMentions(),
+	})
+}
+
+// guiUpdate edits the panel message in place. Failures are logged only.
+func (b *Bot) guiUpdate(in *mooted.Interaction, embed mooted.Embed, components []mooted.Component) {
+	err := b.api.RespondInteraction(string(in.ID), mooted.InteractionResponse{
+		Type:            "update",
+		Embeds:          []mooted.Embed{embed},
+		Components:      components,
+		AllowedMentions: mooted.NoMentions(),
+	})
+	if err != nil {
+		b.log.Warn("could not update GUI panel", "interaction_id", string(in.ID), "err", err)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Component handlers
+
+func (b *Bot) guiHandleHome(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiPanelPerms...) {
+		return
+	}
+	embed, comps := b.guiHomeView(in.CommunityID, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleLogs(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiLogsPerms...) {
+		return
+	}
+	embed, comps := b.guiLogsView(in.CommunityID, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleLogPick(in *mooted.Interaction) {
+	kind := ""
+	if len(in.Values) > 0 {
+		kind = in.Values[0]
+	}
+	if kind == "" {
+		if !b.guiAllowed(in, guiLogsPerms...) {
+			return
+		}
+		embed, comps := b.guiLogsView(in.CommunityID, "")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	if _, ok := guiLogKindLabel(kind); !ok {
+		b.respondInteraction(in, "❌ Unknown log type. Run `/gui` again.")
+		return
+	}
+	if !b.guiAllowed(in, guiLogPerms(kind)...) {
+		return
+	}
+	embed, comps := b.guiLogKindView(in.CommunityID, kind, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleLogChannel(in *mooted.Interaction, kind string) {
+	label, ok := guiLogKindLabel(kind)
+	if !ok {
+		b.respondInteraction(in, "❌ Unknown log type. Run `/gui` again.")
+		return
+	}
+	if !b.guiAllowed(in, guiLogPerms(kind)...) {
+		return
+	}
+	if len(in.Values) == 0 {
+		embed, comps := b.guiLogKindView(in.CommunityID, kind, "")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	channelID, err := strconv.ParseInt(in.Values[0], 10, 64)
+	notice := ""
+	if err != nil || channelID < 1 {
+		notice = "❌ That channel is not valid."
+	} else if _, err := b.findTextChannel(in.CommunityID, in.Values[0]); err != nil {
+		notice = "❌ " + guiUpperFirst(err.Error()) + "."
+	} else if err := b.db.SetLogChannel(in.CommunityID, kind, channelID, nowUnix()); err != nil {
+		b.log.Warn("gui: set log channel", "err", err)
+		notice = "❌ Could not save the log channel."
+	} else {
+		notice = fmt.Sprintf("✅ %s set to %s.", label, mentionChannel(channelID))
+	}
+	embed, comps := b.guiLogKindView(in.CommunityID, kind, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleLogOff(in *mooted.Interaction, kind string) {
+	label, ok := guiLogKindLabel(kind)
+	if !ok {
+		b.respondInteraction(in, "❌ Unknown log type. Run `/gui` again.")
+		return
+	}
+	if !b.guiAllowed(in, guiLogPerms(kind)...) {
+		return
+	}
+	notice := fmt.Sprintf("✅ %s turned off.", label)
+	if err := b.db.SetLogChannel(in.CommunityID, kind, 0, nowUnix()); err != nil {
+		b.log.Warn("gui: turn off log channel", "err", err)
+		notice = "❌ Could not save the log channel."
+	}
+	embed, comps := b.guiLogKindView(in.CommunityID, kind, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleAutoroles(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiAutorolePerms...) {
+		return
+	}
+	embed, comps := b.guiAutorolesView(in.CommunityID, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleAutoroleAdd(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiAutorolePerms...) {
+		return
+	}
+	notice := ""
+	if len(in.Values) == 0 {
+		notice = ""
+	} else if roleID, err := strconv.ParseInt(in.Values[0], 10, 64); err != nil || roleID < 1 {
+		notice = "❌ That role is not valid."
+	} else if roles, err := b.cache.Roles(in.CommunityID); err != nil {
+		b.log.Debug("gui: load roles", "err", err)
+		notice = "❌ Could not load the roles."
+	} else {
+		var role *mooted.Role
+		for i := range roles {
+			if roles[i].ID == roleID {
+				role = &roles[i]
+				break
+			}
+		}
+		if role == nil {
+			notice = "❌ That role was not found."
+		} else if err := b.checkAutoroleAllowed(in.CommunityID, role); err != nil {
+			notice = "❌ " + guiUpperFirst(err.Error()) + "."
+		} else if added, err := b.db.AddAutorole(in.CommunityID, roleID, nowUnix()); err != nil {
+			b.log.Warn("gui: add autorole", "err", err)
+			notice = "❌ Could not save the autorole."
+		} else if added {
+			notice = fmt.Sprintf("✅ Added %s as an autorole.", role.Name)
+		} else {
+			notice = fmt.Sprintf("❌ %s is already an autorole.", role.Name)
+		}
+	}
+	embed, comps := b.guiAutorolesView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleAutoroleRemove(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiAutorolePerms...) {
+		return
+	}
+	notice := ""
+	if len(in.Values) > 0 {
+		roleID, err := strconv.ParseInt(in.Values[0], 10, 64)
+		switch {
+		case err != nil || roleID < 1:
+			notice = "❌ That role is not valid."
+		default:
+			removed, err := b.db.RemoveAutorole(in.CommunityID, roleID)
+			switch {
+			case err != nil:
+				b.log.Warn("gui: remove autorole", "err", err)
+				notice = "❌ Could not remove the autorole."
+			case removed:
+				name := b.guiRoleNames(in.CommunityID)[roleID]
+				if name == "" {
+					name = mentionRole(roleID)
+				}
+				notice = fmt.Sprintf("✅ Removed %s from the autoroles.", name)
+			default:
+				notice = "❌ That role is not an autorole."
+			}
+		}
+	}
+	embed, comps := b.guiAutorolesView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleAutomodList(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	embed, comps := b.guiAutomodView(in.CommunityID, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleAutomodRule(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	name := ""
+	if len(in.Values) > 0 {
+		name = in.Values[0]
+	}
+	if name == "" {
+		embed, comps := b.guiAutomodView(in.CommunityID, "")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	embed, comps := b.guiAutomodRuleView(in.CommunityID, name, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleAutomodToggle(in *mooted.Interaction, name string) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	rule, err := b.db.GetAutomodRuleByName(in.CommunityID, name)
+	if err != nil {
+		embed, comps := b.guiAutomodView(in.CommunityID, "❌ That rule no longer exists.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	notice := "✅ Rule enabled."
+	if rule.Enabled {
+		notice = "✅ Rule disabled."
+	}
+	if _, err := b.db.SetAutomodRuleEnabled(in.CommunityID, name, !rule.Enabled); err != nil {
+		b.log.Warn("gui: toggle automod rule", "err", err)
+		notice = "❌ Could not change the rule."
+	}
+	embed, comps := b.guiAutomodRuleView(in.CommunityID, name, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleAutomodDelete(in *mooted.Interaction, name string) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	removed, err := b.db.DeleteAutomodRule(in.CommunityID, name)
+	notice := ""
+	switch {
+	case err != nil:
+		b.log.Warn("gui: delete automod rule", "err", err)
+		notice = "❌ Could not delete the rule."
+	case removed:
+		notice = fmt.Sprintf("✅ Deleted rule `%s`.", name)
+	default:
+		notice = "❌ That rule no longer exists."
+	}
+	embed, comps := b.guiAutomodView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleCCList(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	embed, comps := b.guiCustomCommandsView(in.CommunityID, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleCCPick(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	if len(in.Values) == 0 {
+		embed, comps := b.guiCustomCommandsView(in.CommunityID, "")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	id, err := strconv.ParseInt(in.Values[0], 10, 64)
+	if err != nil || id < 1 {
+		embed, comps := b.guiCustomCommandsView(in.CommunityID, "❌ That custom command is not valid.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	embed, comps := b.guiCustomCommandView(in.CommunityID, id, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleCCDelete(in *mooted.Interaction, idStr string) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	notice := ""
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || id < 1 {
+		notice = "❌ That custom command is not valid."
+	} else if removed, err := b.db.DeleteCustomCommand(in.CommunityID, id); err != nil {
+		b.log.Warn("gui: delete custom command", "err", err)
+		notice = "❌ Could not delete the custom command."
+	} else if removed {
+		notice = fmt.Sprintf("✅ Deleted custom command `#%d`.", id)
+	} else {
+		notice = fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id)
+	}
+	embed, comps := b.guiCustomCommandsView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleCCAdd(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	req := mooted.InteractionResponse{
+		Type:     "modal",
+		CustomID: guiCCModalID,
+		Title:    "Add custom command",
+		Components: []mooted.Component{
+			guiRow(guiTextInput("type", "Trigger type", "startswith, contains, exact, regex (+ -cs)", 1, 30)),
+			guiRow(guiTextInput("trigger", "Trigger text", "hello", 1, 500)),
+			guiRow(guiTextInput("response", "Response", "Hi {{.User.Mention}}!", 2, 4000)),
+		},
+	}
+	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
+		b.log.Warn("could not open custom command form", "interaction_id", string(in.ID), "err", err)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Views
+
+func (b *Bot) guiHomeView(communityID int64, notice string) (mooted.Embed, []mooted.Component) {
+	settings, err := b.db.GetSettings(communityID)
+	if err != nil {
+		b.log.Warn("gui: load settings", "err", err)
+		settings = &store.GuildSettings{CommunityID: communityID}
+	}
+	embed := mooted.Embed{Title: "YAGPMB Control Panel", Color: guiEmbedColor}
+	desc := "Choose a section below to view or change settings."
+	if notice != "" {
+		desc = notice + "\n" + desc
+	}
+	embed.Description = desc
+	embed.Fields = []mooted.EmbedField{
+		{Name: "Mod log", Value: guiChannelOrOff(settings.ModLogChannel), Inline: true},
+		{Name: "Join logs", Value: guiChannelOrOff(settings.LogJoinChannel), Inline: true},
+		{Name: "Leave logs", Value: guiChannelOrOff(settings.LogLeaveChannel), Inline: true},
+		{Name: "Name change logs", Value: guiChannelOrOff(settings.LogNamesChannel), Inline: true},
+		{Name: "Message logs", Value: guiChannelOrOff(settings.LogMessagesChannel), Inline: true},
+		{Name: "Autoroles", Value: b.guiAutoroleSummary(communityID)},
+	}
+	rules, err := b.db.ListAutomodRules(communityID)
+	if err != nil {
+		b.log.Warn("gui: list automod rules", "err", err)
+	}
+	ruleText := "none"
+	if len(rules) > 0 {
+		on := 0
+		for i := range rules {
+			if rules[i].Enabled {
+				on++
+			}
+		}
+		ruleText = fmt.Sprintf("%d rules, %d on", len(rules), on)
+	}
+	ccs, err := b.db.ListCustomCommands(communityID)
+	if err != nil {
+		b.log.Warn("gui: list custom commands", "err", err)
+	}
+	embed.Fields = append(embed.Fields,
+		mooted.EmbedField{Name: "Automod", Value: ruleText, Inline: true},
+		mooted.EmbedField{Name: "Custom commands", Value: strconv.Itoa(len(ccs)), Inline: true},
+	)
+	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
+	comps := []mooted.Component{
+		guiRow(
+			guiButton("Logging", 1, guiPrefix+"logs"),
+			guiButton("Autoroles", 1, guiPrefix+"autoroles"),
+			guiButton("Automod", 1, guiPrefix+"automod"),
+			guiButton("Custom commands", 1, guiPrefix+"cc"),
+		),
+		guiRow(guiButton("Refresh", 2, guiPrefix+"home")),
+	}
+	return embed, comps
+}
+
+func (b *Bot) guiLogsView(communityID int64, notice string) (mooted.Embed, []mooted.Component) {
+	settings, err := b.db.GetSettings(communityID)
+	if err != nil {
+		b.log.Warn("gui: load settings", "err", err)
+		settings = &store.GuildSettings{CommunityID: communityID}
+	}
+	embed := mooted.Embed{Title: "Logging channels", Color: guiEmbedColor}
+	desc := "Pick a log type to change its channel."
+	if notice != "" {
+		desc = notice + "\n" + desc
+	}
+	embed.Description = desc
+	var opts []mooted.SelectOption
+	for _, k := range guiLogKinds {
+		embed.Fields = append(embed.Fields, mooted.EmbedField{Name: k.Label, Value: guiChannelOrOff(settings.ChannelFor(k.Key)), Inline: true})
+		opts = append(opts, mooted.SelectOption{Label: k.Label, Value: k.Key, Description: k.Hint})
+	}
+	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
+	comps := []mooted.Component{
+		guiRow(guiSelect(guiPrefix+"logpick", "Choose a log type to change", opts)),
+		guiRow(guiButton("Back", 2, guiPrefix+"home")),
+	}
+	return embed, comps
+}
+
+func (b *Bot) guiLogKindView(communityID int64, kind, notice string) (mooted.Embed, []mooted.Component) {
+	label, _ := guiLogKindLabel(kind)
+	settings, err := b.db.GetSettings(communityID)
+	if err != nil {
+		b.log.Warn("gui: load settings", "err", err)
+		settings = &store.GuildSettings{CommunityID: communityID}
+	}
+	cur := settings.ChannelFor(kind)
+	embed := mooted.Embed{Title: label, Color: guiEmbedColor}
+	if cur != 0 {
+		embed.Description = "Current channel: " + mentionChannel(cur)
+	} else {
+		embed.Description = "Currently off."
+	}
+	if notice != "" {
+		embed.Description = notice + "\n" + embed.Description
+	}
+	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
+	var comps []mooted.Component
+	channels, err := b.cache.Channels(communityID)
+	if err != nil {
+		b.log.Warn("gui: load channels", "err", err)
+	}
+	var opts []mooted.SelectOption
+	for i := range channels {
+		ch := &channels[i]
+		if ch.Kind != "" && ch.Kind != "text" {
+			continue
+		}
+		opts = append(opts, mooted.SelectOption{Label: truncate("#"+ch.Name, 100), Value: int64String(ch.ID)})
+		if len(opts) == 25 {
+			break
+		}
+	}
+	if len(opts) > 0 {
+		comps = append(comps, guiRow(guiSelect(guiPrefix+"logch:"+kind, "Choose a channel for "+strings.ToLower(label), opts)))
+	}
+	off := guiButton("Turn off", 4, guiPrefix+"logoff:"+kind)
+	off.Disabled = cur == 0
+	comps = append(comps, guiRow(off, guiButton("Back to logging", 2, guiPrefix+"logs")))
+	return embed, comps
+}
+
+func (b *Bot) guiAutorolesView(communityID int64, notice string) (mooted.Embed, []mooted.Component) {
+	ids, err := b.db.ListAutoroles(communityID)
+	if err != nil {
+		b.log.Warn("gui: list autoroles", "err", err)
+	}
+	roles, err := b.cache.Roles(communityID)
+	if err != nil {
+		b.log.Debug("gui: load roles", "err", err)
+	}
+	names := make(map[int64]string, len(roles))
+	for i := range roles {
+		names[roles[i].ID] = roles[i].Name
+	}
+	embed := mooted.Embed{Title: "Autoroles", Color: guiEmbedColor}
+	desc := "Pick a role to add it as an autorole. Pick an autorole to remove it."
+	if notice != "" {
+		desc = notice + "\n" + desc
+	}
+	if len(ids) == 0 {
+		desc += "\n\n**Current autoroles:** none"
+	} else {
+		var lines []string
+		for _, id := range ids {
+			if n := names[id]; n != "" {
+				lines = append(lines, "• "+mentionRole(id)+" ("+n+")")
+			} else {
+				lines = append(lines, "• "+mentionRole(id))
+			}
+		}
+		desc += "\n\n**Current autoroles:**\n" + strings.Join(lines, "\n")
+	}
+	embed.Description = truncate(desc, 4000)
+	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
+
+	everyoneID := int64(0)
+	if c, err := b.cache.Community(communityID); err == nil {
+		everyoneID = c.EveryoneRoleID
+	}
+	var comps []mooted.Component
+	var addOpts []mooted.SelectOption
+	for i := range roles {
+		r := &roles[i]
+		if strings.EqualFold(r.Name, "@everyone") || r.ID == everyoneID {
+			continue
+		}
+		addOpts = append(addOpts, mooted.SelectOption{Label: truncate(r.Name, 100), Value: int64String(r.ID)})
+		if len(addOpts) == 25 {
+			break
+		}
+	}
+	if len(addOpts) > 0 {
+		comps = append(comps, guiRow(guiSelect(guiPrefix+"aradd", "Add an autorole", addOpts)))
+	}
+	var remOpts []mooted.SelectOption
+	for _, id := range ids {
+		label := names[id]
+		if label == "" {
+			label = fmt.Sprintf("Role %d", id)
+		}
+		remOpts = append(remOpts, mooted.SelectOption{Label: truncate(label, 100), Value: int64String(id)})
+		if len(remOpts) == 25 {
+			break
+		}
+	}
+	if len(remOpts) > 0 {
+		comps = append(comps, guiRow(guiSelect(guiPrefix+"arremove", "Remove an autorole", remOpts)))
+	}
+	comps = append(comps, guiRow(guiButton("Back", 2, guiPrefix+"home")))
+	return embed, comps
+}
+
+func (b *Bot) guiAutomodView(communityID int64, notice string) (mooted.Embed, []mooted.Component) {
+	rules, err := b.db.ListAutomodRules(communityID)
+	if err != nil {
+		b.log.Warn("gui: list automod rules", "err", err)
+	}
+	embed := mooted.Embed{Title: "Automod rules", Color: guiEmbedColor}
+	desc := "Pick a rule to turn it on or off, or delete it. Add new rules with `/automod add`."
+	if notice != "" {
+		desc = notice + "\n" + desc
+	}
+	if len(rules) == 0 {
+		desc += "\n\nNo automod rules yet."
+	} else {
+		var sb strings.Builder
+		sb.WriteString("\n\n")
+		limit := len(rules)
+		if limit > 25 {
+			limit = 25
+		}
+		for i := 0; i < limit; i++ {
+			r := &rules[i]
+			state := "off"
+			if r.Enabled {
+				state = "on"
+			}
+			fmt.Fprintf(&sb, "• `%s` [%s] %s → %s\n", r.Name, state, automodTriggerSummary(r), automodEffectSummary(r))
+		}
+		if len(rules) > limit {
+			fmt.Fprintf(&sb, "… and %d more.\n", len(rules)-limit)
+		}
+		desc += sb.String()
+	}
+	embed.Description = truncate(desc, 4096)
+	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
+	var comps []mooted.Component
+	if len(rules) > 0 {
+		var opts []mooted.SelectOption
+		for i := range rules {
+			r := &rules[i]
+			state := "off"
+			if r.Enabled {
+				state = "on"
+			}
+			opts = append(opts, mooted.SelectOption{
+				Label:       truncate(r.Name, 100),
+				Value:       r.Name,
+				Description: truncate(state+" · "+automodTriggerSummary(r), 100),
+			})
+			if len(opts) == 25 {
+				break
+			}
+		}
+		comps = append(comps, guiRow(guiSelect(guiPrefix+"amrule", "Choose an automod rule", opts)))
+	}
+	comps = append(comps, guiRow(guiButton("Back", 2, guiPrefix+"home")))
+	return embed, comps
+}
+
+func (b *Bot) guiAutomodRuleView(communityID int64, name, notice string) (mooted.Embed, []mooted.Component) {
+	rule, err := b.db.GetAutomodRuleByName(communityID, name)
+	if err != nil {
+		return b.guiAutomodView(communityID, "❌ That rule no longer exists.")
+	}
+	state := "off"
+	if rule.Enabled {
+		state = "on"
+	}
+	embed := mooted.Embed{
+		Title:  "Automod rule: " + truncate(rule.Name, 200),
+		Color:  guiEmbedColor,
+		Footer: &mooted.EmbedFooter{Text: "Only you can see this panel."},
+	}
+	desc := fmt.Sprintf("**State:** %s\n**Trigger:** %s\n**Effect:** %s", state, automodTriggerSummary(rule), automodEffectSummary(rule))
+	if notice != "" {
+		desc = notice + "\n" + desc
+	}
+	embed.Description = truncate(desc, 4000)
+	toggle := guiButton("Disable", 4, guiPrefix+"amtoggle:"+rule.Name)
+	if !rule.Enabled {
+		toggle = guiButton("Enable", 3, guiPrefix+"amtoggle:"+rule.Name)
+	}
+	comps := []mooted.Component{
+		guiRow(toggle, guiButton("Delete rule", 4, guiPrefix+"amdel:"+rule.Name), guiButton("Back", 2, guiPrefix+"automod")),
+	}
+	return embed, comps
+}
+
+func (b *Bot) guiCustomCommandsView(communityID int64, notice string) (mooted.Embed, []mooted.Component) {
+	cmds, err := b.db.ListCustomCommands(communityID)
+	if err != nil {
+		b.log.Warn("gui: list custom commands", "err", err)
+	}
+	embed := mooted.Embed{Title: "Custom commands", Color: guiEmbedColor}
+	desc := "Pick a command to view or delete it. Use **Add command** to make a new one."
+	if notice != "" {
+		desc = notice + "\n" + desc
+	}
+	if len(cmds) == 0 {
+		desc += "\n\nNo custom commands yet."
+	} else {
+		var sb strings.Builder
+		sb.WriteString("\n\n")
+		limit := len(cmds)
+		if limit > 25 {
+			limit = 25
+		}
+		for i := 0; i < limit; i++ {
+			cc := &cmds[i]
+			flags := ""
+			if cc.CaseSensitive {
+				flags = ", case-sensitive"
+			}
+			fmt.Fprintf(&sb, "• `#%d` [%s%s] `%s` → %s\n", cc.ID, cc.TriggerType, flags,
+				truncate(cc.TriggerText, 60), truncate(strings.ReplaceAll(cc.Response, "\n", " "), 80))
+		}
+		if len(cmds) > limit {
+			fmt.Fprintf(&sb, "… and %d more.\n", len(cmds)-limit)
+		}
+		desc += sb.String()
+	}
+	embed.Description = truncate(desc, 4096)
+	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
+	var comps []mooted.Component
+	if len(cmds) > 0 {
+		var opts []mooted.SelectOption
+		for i := range cmds {
+			cc := &cmds[i]
+			label := truncate(fmt.Sprintf("#%d %s", cc.ID, cc.TriggerText), 100)
+			optDesc := fmt.Sprintf("%s · %s", cc.TriggerType, truncate(strings.ReplaceAll(cc.Response, "\n", " "), 70))
+			opts = append(opts, mooted.SelectOption{Label: label, Value: int64String(cc.ID), Description: truncate(optDesc, 100)})
+			if len(opts) == 25 {
+				break
+			}
+		}
+		comps = append(comps, guiRow(guiSelect(guiPrefix+"ccpick", "Choose a custom command", opts)))
+	}
+	comps = append(comps, guiRow(guiButton("Add command", 3, guiPrefix+"ccadd"), guiButton("Back", 2, guiPrefix+"home")))
+	return embed, comps
+}
+
+func (b *Bot) guiCustomCommandView(communityID, id int64, notice string) (mooted.Embed, []mooted.Component) {
+	cmds, err := b.db.ListCustomCommands(communityID)
+	if err != nil {
+		b.log.Warn("gui: list custom commands", "err", err)
+		return b.guiCustomCommandsView(communityID, "❌ Could not load the custom commands.")
+	}
+	var cc *store.CustomCommand
+	for i := range cmds {
+		if cmds[i].ID == id {
+			cc = &cmds[i]
+			break
+		}
+	}
+	if cc == nil {
+		return b.guiCustomCommandsView(communityID, fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id))
+	}
+	kind := "ignores case"
+	if cc.CaseSensitive {
+		kind = "case-sensitive"
+	}
+	embed := mooted.Embed{
+		Title: fmt.Sprintf("Custom command #%d", cc.ID),
+		Color: guiEmbedColor,
+		Fields: []mooted.EmbedField{
+			{Name: "Trigger", Value: truncate(fmt.Sprintf("`%s` (%s, %s)", cc.TriggerText, cc.TriggerType, kind), 1024)},
+			{Name: "Response", Value: truncate(cc.Response, 1024)},
+		},
+		Footer: &mooted.EmbedFooter{Text: "Only you can see this panel."},
+	}
+	if notice != "" {
+		embed.Description = notice
+	}
+	comps := []mooted.Component{
+		guiRow(guiButton("Delete command", 4, fmt.Sprintf("%sccdel:%d", guiPrefix, cc.ID)), guiButton("Back", 2, guiPrefix+"cc")),
+	}
+	return embed, comps
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers
+
+func guiRow(items ...mooted.ComponentChild) mooted.Component {
+	return mooted.Component{Type: 1, Components: items}
+}
+
+func guiButton(label string, style int, customID string) mooted.ComponentChild {
+	return mooted.ComponentChild{Type: 2, Style: style, Label: truncate(label, 80), CustomID: customID}
+}
+
+func guiSelect(customID, placeholder string, options []mooted.SelectOption) mooted.ComponentChild {
+	return mooted.ComponentChild{Type: 3, CustomID: customID, Placeholder: truncate(placeholder, 150), Options: options}
+}
+
+func guiTextInput(customID, label, placeholder string, style, maxLength int) mooted.ComponentChild {
+	return mooted.ComponentChild{
+		Type:        4,
+		CustomID:    customID,
+		Label:       truncate(label, 45),
+		Style:       style,
+		Placeholder: truncate(placeholder, 100),
+		MaxLength:   intLimit(maxLength),
+	}
+}
+
+func guiChannelOrOff(id int64) string {
+	if id == 0 {
+		return "off"
+	}
+	return mentionChannel(id)
+}
+
+func guiLogKindLabel(kind string) (string, bool) {
+	for _, k := range guiLogKinds {
+		if k.Key == kind {
+			return k.Label, true
+		}
+	}
+	return "", false
+}
+
+// guiLogPerms returns the permissions needed to change one log type.
+func guiLogPerms(kind string) []string {
+	if kind == "mod" {
+		return []string{"manageMessages"}
+	}
+	return []string{"manageChannels", "manageCommunity"}
+}
+
+func guiUpperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	if r[0] >= 'a' && r[0] <= 'z' {
+		r[0] = r[0] - 'a' + 'A'
+	}
+	return string(r)
+}
+
+func (b *Bot) guiRoleNames(communityID int64) map[int64]string {
+	names := map[int64]string{}
+	roles, err := b.cache.Roles(communityID)
+	if err != nil {
+		b.log.Debug("gui: load roles", "err", err)
+		return names
+	}
+	for i := range roles {
+		names[roles[i].ID] = roles[i].Name
+	}
+	return names
+}
+
+func (b *Bot) guiAutoroleSummary(communityID int64) string {
+	ids, err := b.db.ListAutoroles(communityID)
+	if err != nil {
+		b.log.Warn("gui: list autoroles", "err", err)
+		return "none"
+	}
+	if len(ids) == 0 {
+		return "none"
+	}
+	names := b.guiRoleNames(communityID)
+	parts := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if n := names[id]; n != "" {
+			parts = append(parts, mentionRole(id)+" "+n)
+		} else {
+			parts = append(parts, mentionRole(id))
+		}
+	}
+	return truncate(strings.Join(parts, ", "), 1024)
+}
