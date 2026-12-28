@@ -25,10 +25,6 @@ The link asks for these permissions:
 - Ban and unban members
 - Time out members
 
-To change the permissions or make a new link, open the [Mooted Developer Portal](https://mooted.app/developers/applications), open your application and go to the **Installation** page.
-
-The bot's highest role must be above each role it gives or removes. The same rule applies to members the bot kicks, bans or times out.
-
 ## Control panel
 
 `/gui` opens a hidden control panel. It uses embeds, buttons, select menus and a modal form.
