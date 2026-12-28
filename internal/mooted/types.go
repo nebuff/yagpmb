@@ -242,6 +242,13 @@ type Attachment struct {
 	URL string `json:"url"`
 }
 
+// Reaction is one emoji summary on a message.
+type Reaction struct {
+	Emoji string   `json:"emoji"`
+	Count int      `json:"count"`
+	Me    FlexBool `json:"me"`
+}
+
 // Message is a Mooted message. Event payloads reuse it and add communityId/userId.
 type Message struct {
 	ID              int64           `json:"id"`
@@ -252,6 +259,7 @@ type Message struct {
 	Components      json.RawMessage `json:"components"`
 	Attachments     []Attachment    `json:"attachments"`
 	Pinned          bool            `json:"pinned"`
+	Reactions       []Reaction      `json:"reactions"`
 	CreatedAt       string          `json:"createdAt"`
 	UpdatedAt       *string         `json:"updatedAt"`
 	ReplyToID       *int64          `json:"replyToId"`
@@ -334,6 +342,17 @@ type MemberUpdateEvent struct {
 	Nickname     *string `json:"nickname"`
 	TimeoutUntil *string `json:"timeoutUntil"`
 	User         *User   `json:"user,omitempty"`
+}
+
+// ReactionEvent is the data of MESSAGE_REACTION_ADD and MESSAGE_REACTION_REMOVE.
+type ReactionEvent struct {
+	MessageID       int64  `json:"messageId"`
+	ChannelID       int64  `json:"channelId"`
+	CommunityID     int64  `json:"communityId"`
+	UserID          int64  `json:"userId"`
+	Emoji           string `json:"emoji"`
+	MessageAuthorID int64  `json:"messageAuthorId"`
+	User            *User  `json:"user,omitempty"`
 }
 
 // MessageDeleteEvent is the data of a MESSAGE_DELETE event.

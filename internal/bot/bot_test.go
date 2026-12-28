@@ -133,7 +133,7 @@ func (f *fakeMooted) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/api/v1/communities":
 		writeJSON(w, 200, map[string]any{"communities": []any{map[string]any{"communityId": 1, "name": "Test Community"}}})
 	case r.Method == http.MethodGet && path == "/api/v1/communities/1":
-		writeJSON(w, 200, map[string]any{"id": 1, "name": "Test Community", "everyoneRoleId": 1})
+		writeJSON(w, 200, map[string]any{"id": 1, "name": "Test Community", "everyoneRoleId": 1, "ownerId": 100, "memberCount": 12, "createdAt": "2026-01-02 03:04:05"})
 	case r.Method == http.MethodGet && path == "/api/v1/communities/1/channels":
 		writeJSON(w, 200, map[string]any{"channels": []any{
 			map[string]any{"id": 10, "name": "general", "kind": "text"},
@@ -233,6 +233,14 @@ func (f *fakeMooted) serveChannel(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		writeJSON(w, 200, map[string]any{"deleted": body.Messages})
+		return
+	}
+	if len(parts) >= 5 && parts[1] == "messages" && parts[3] == "reactions" {
+		if r.Method == http.MethodPut || r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"users": []any{}, "next": nil})
 		return
 	}
 	if len(parts) == 3 {
