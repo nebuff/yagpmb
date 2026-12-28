@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -14,9 +15,12 @@ import (
 // menus carry the view and the target in their custom IDs (prefix "gui:").
 
 const (
-	guiPrefix     = "gui:"
-	guiCCModalID  = "gui:ccmodal"
-	guiEmbedColor = 0x5865f2
+	guiPrefix                 = "gui:"
+	guiCCModalID              = "gui:ccmodal"
+	guiCCEditModalPrefix      = "gui:cceditmodal:"
+	guiAutomodModalID         = "gui:ammodal"
+	guiAutomodEditModalPrefix = "gui:amemodal:"
+	guiEmbedColor             = 0x5865f2
 )
 
 var (
@@ -105,10 +109,16 @@ func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 		b.guiHandleAutoroleAdd(in)
 	case "arremove":
 		b.guiHandleAutoroleRemove(in)
+	case "arclear":
+		b.guiHandleAutoroleClear(in)
 	case "automod":
 		b.guiHandleAutomodList(in)
+	case "amadd":
+		b.guiHandleAutomodAddForm(in)
 	case "amrule":
 		b.guiHandleAutomodRule(in)
+	case "amedit":
+		b.guiHandleAutomodEditForm(in, arg)
 	case "amtoggle":
 		b.guiHandleAutomodToggle(in, arg)
 	case "amdel":
@@ -117,6 +127,10 @@ func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 		b.guiHandleCCList(in)
 	case "ccpick":
 		b.guiHandleCCPick(in)
+	case "cctoggle":
+		b.guiHandleCCToggle(in, arg)
+	case "ccedit":
+		b.guiHandleCCEditForm(in, arg)
 	case "ccdel":
 		b.guiHandleCCDelete(in, arg)
 	case "ccadd":
@@ -127,18 +141,23 @@ func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 }
 
 func (b *Bot) handleModalSubmit(in *mooted.Interaction) {
-	if in.CustomID != guiCCModalID {
-		return
+	switch {
+	case in.CustomID == guiCCModalID:
+		b.guiHandleCCModalAdd(in)
+	case strings.HasPrefix(in.CustomID, guiCCEditModalPrefix):
+		b.guiHandleCCModalEdit(in, strings.TrimPrefix(in.CustomID, guiCCEditModalPrefix))
+	case in.CustomID == guiAutomodModalID:
+		b.guiHandleAutomodModalAdd(in)
+	case strings.HasPrefix(in.CustomID, guiAutomodEditModalPrefix):
+		b.guiHandleAutomodModalEdit(in, strings.TrimPrefix(in.CustomID, guiAutomodEditModalPrefix))
 	}
+}
+
+func (b *Bot) guiHandleCCModalAdd(in *mooted.Interaction) {
 	if !b.guiAllowed(in, guiManagePerms...) {
 		return
 	}
-	typ := strings.ToLower(strings.TrimSpace(in.Fields["type"]))
-	caseSensitive := false
-	if strings.HasSuffix(typ, "-cs") || strings.HasSuffix(typ, "_cs") || strings.HasSuffix(typ, " cs") {
-		caseSensitive = true
-		typ = strings.TrimSpace(typ[:len(typ)-3])
-	}
+	typ, caseSensitive := parseCCTypeInput(in.Fields["type"])
 	trigger := in.Fields["trigger"]
 	response := in.Fields["response"]
 	notice := ""
@@ -153,6 +172,36 @@ func (b *Bot) handleModalSubmit(in *mooted.Interaction) {
 		notice = fmt.Sprintf("✅ Added custom command `#%d`.", cc.ID)
 	}
 	embed, comps := b.guiCustomCommandsView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleCCModalEdit(in *mooted.Interaction, idStr string) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || id < 1 {
+		embed, comps := b.guiCustomCommandsView(in.CommunityID, "❌ That custom command is not valid.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	typ, caseSensitive := parseCCTypeInput(in.Fields["type"])
+	trigger := in.Fields["trigger"]
+	response := in.Fields["response"]
+	found, errMsg, err := b.updateCustomCommand(in.CommunityID, id, typ, trigger, response, caseSensitive)
+	notice := ""
+	switch {
+	case err != nil:
+		b.log.Warn("gui: edit custom command", "err", err)
+		notice = "❌ Could not save the custom command."
+	case errMsg != "":
+		notice = "❌ " + errMsg
+	case !found:
+		notice = fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id)
+	default:
+		notice = fmt.Sprintf("✅ Saved custom command `#%d`.", id)
+	}
+	embed, comps := b.guiCustomCommandView(in.CommunityID, id, notice)
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -367,6 +416,25 @@ func (b *Bot) guiHandleAutoroleRemove(in *mooted.Interaction) {
 	b.guiUpdate(in, embed, comps)
 }
 
+func (b *Bot) guiHandleAutoroleClear(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiAutorolePerms...) {
+		return
+	}
+	n, err := b.db.ClearAutoroles(in.CommunityID)
+	notice := ""
+	switch {
+	case err != nil:
+		b.log.Warn("gui: clear autoroles", "err", err)
+		notice = "❌ Could not clear the autoroles."
+	case n == 0:
+		notice = "❌ There are no autoroles to clear."
+	default:
+		notice = fmt.Sprintf("✅ Removed %d autorole(s).", n)
+	}
+	embed, comps := b.guiAutorolesView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
 func (b *Bot) guiHandleAutomodList(in *mooted.Interaction) {
 	if !b.guiAllowed(in, guiManagePerms...) {
 		return
@@ -433,6 +501,125 @@ func (b *Bot) guiHandleAutomodDelete(in *mooted.Interaction, name string) {
 	b.guiUpdate(in, embed, comps)
 }
 
+func (b *Bot) guiHandleAutomodAddForm(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	req := mooted.InteractionResponse{
+		Type:     "modal",
+		CustomID: guiAutomodModalID,
+		Title:    "Add automod rule",
+		Components: []mooted.Component{
+			guiRow(guiTextInput("name", "Rule name", "badwords", 1, 50)),
+			guiRow(guiTextInput("type", "Trigger type", "spam, links, invites, words, caps, mentions", 1, 30)),
+			guiRow(guiTextInputOptional(guiTextInput("settings", "Settings (key=value)", "words=foo,bar threshold=2 action=mute", 2, 2000))),
+		},
+	}
+	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
+		b.log.Warn("could not open automod rule form", "interaction_id", string(in.ID), "err", err)
+	}
+}
+
+func (b *Bot) guiHandleAutomodEditForm(in *mooted.Interaction, name string) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	rule, err := b.db.GetAutomodRuleByName(in.CommunityID, name)
+	if err != nil {
+		embed, comps := b.guiAutomodView(in.CommunityID, "❌ That rule no longer exists.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	req := mooted.InteractionResponse{
+		Type:     "modal",
+		CustomID: guiAutomodEditModalPrefix + rule.Name,
+		Title:    "Edit automod rule",
+		Components: []mooted.Component{
+			guiRow(guiTextInputPrefilled("type", "Trigger type", "spam, links, invites, words, caps, mentions", rule.TriggerType, 1, 30)),
+			guiRow(guiTextInputOptional(guiTextInputPrefilled("settings", "Settings (key=value)", "words=foo,bar threshold=2 action=mute", automodSettingsString(rule), 2, 2000))),
+		},
+	}
+	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
+		b.log.Warn("could not open automod rule edit form", "interaction_id", string(in.ID), "err", err)
+	}
+}
+
+func (b *Bot) guiHandleAutomodModalAdd(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	args := []string{strings.TrimSpace(in.Fields["name"]), strings.TrimSpace(in.Fields["type"])}
+	args = append(args, splitArgs(strings.TrimSpace(in.Fields["settings"]))...)
+	rule, errMsg, err := buildAutomodRule(in.CommunityID, args)
+	notice := ""
+	switch {
+	case err != nil:
+		b.log.Warn("gui: add automod rule", "err", err)
+		notice = "❌ Could not save the rule."
+	case errMsg != "":
+		notice = errMsg
+	default:
+		existing, gerr := b.db.GetAutomodRuleByName(in.CommunityID, rule.Name)
+		switch {
+		case gerr == nil && existing != nil:
+			notice = fmt.Sprintf("❌ A rule named `%s` already exists.", rule.Name)
+		case gerr != nil && !errors.Is(gerr, store.ErrNotFound):
+			b.log.Warn("gui: check automod rule", "err", gerr)
+			notice = "❌ Could not save the rule."
+		default:
+			if cerr := b.db.CreateAutomodRule(rule); cerr != nil {
+				b.log.Warn("gui: add automod rule", "err", cerr)
+				notice = "❌ Could not save the rule."
+			} else {
+				notice = fmt.Sprintf("✅ Added rule `%s`.", rule.Name)
+			}
+		}
+	}
+	embed, comps := b.guiAutomodView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleAutomodModalEdit(in *mooted.Interaction, name string) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	existing, err := b.db.GetAutomodRuleByName(in.CommunityID, name)
+	if err != nil {
+		embed, comps := b.guiAutomodView(in.CommunityID, "❌ That rule no longer exists.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	args := []string{existing.Name, strings.TrimSpace(in.Fields["type"])}
+	args = append(args, splitArgs(strings.TrimSpace(in.Fields["settings"]))...)
+	rule, errMsg, err := buildAutomodRule(in.CommunityID, args)
+	notice := ""
+	switch {
+	case err != nil:
+		b.log.Warn("gui: edit automod rule", "err", err)
+		notice = "❌ Could not save the rule."
+	case errMsg != "":
+		notice = errMsg
+	default:
+		rule.ID = existing.ID
+		rule.Enabled = existing.Enabled
+		rule.CreatedAt = existing.CreatedAt
+		found, uerr := b.db.UpdateAutomodRule(rule)
+		switch {
+		case uerr != nil:
+			b.log.Warn("gui: edit automod rule", "err", uerr)
+			notice = "❌ Could not save the rule."
+		case !found:
+			embed, comps := b.guiAutomodView(in.CommunityID, "❌ That rule no longer exists.")
+			b.guiUpdate(in, embed, comps)
+			return
+		default:
+			notice = fmt.Sprintf("✅ Saved rule `%s`.", existing.Name)
+		}
+	}
+	embed, comps := b.guiAutomodRuleView(in.CommunityID, existing.Name, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
 func (b *Bot) guiHandleCCList(in *mooted.Interaction) {
 	if !b.guiAllowed(in, guiManagePerms...) {
 		return
@@ -478,6 +665,69 @@ func (b *Bot) guiHandleCCDelete(in *mooted.Interaction, idStr string) {
 	}
 	embed, comps := b.guiCustomCommandsView(in.CommunityID, notice)
 	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleCCToggle(in *mooted.Interaction, idStr string) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || id < 1 {
+		embed, comps := b.guiCustomCommandsView(in.CommunityID, "❌ That custom command is not valid.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	cc, err := b.db.GetCustomCommand(in.CommunityID, id)
+	if err != nil {
+		embed, comps := b.guiCustomCommandsView(in.CommunityID, fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id))
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	notice := fmt.Sprintf("✅ Custom command `#%d` disabled.", id)
+	if !cc.Enabled {
+		notice = fmt.Sprintf("✅ Custom command `#%d` enabled.", id)
+	}
+	if _, err := b.db.SetCustomCommandEnabled(in.CommunityID, id, !cc.Enabled); err != nil {
+		b.log.Warn("gui: toggle custom command", "err", err)
+		notice = "❌ Could not change the custom command."
+	}
+	embed, comps := b.guiCustomCommandView(in.CommunityID, id, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleCCEditForm(in *mooted.Interaction, idStr string) {
+	if !b.guiAllowed(in, guiManagePerms...) {
+		return
+	}
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || id < 1 {
+		embed, comps := b.guiCustomCommandsView(in.CommunityID, "❌ That custom command is not valid.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	cc, err := b.db.GetCustomCommand(in.CommunityID, id)
+	if err != nil {
+		embed, comps := b.guiCustomCommandsView(in.CommunityID, fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id))
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	typ := cc.TriggerType
+	if cc.CaseSensitive {
+		typ += "-cs"
+	}
+	req := mooted.InteractionResponse{
+		Type:     "modal",
+		CustomID: guiCCEditModalPrefix + int64String(cc.ID),
+		Title:    "Edit custom command",
+		Components: []mooted.Component{
+			guiRow(guiTextInputPrefilled("type", "Trigger type", "startswith, contains, exact, regex (+ -cs)", typ, 1, 30)),
+			guiRow(guiTextInputPrefilled("trigger", "Trigger text", "hello", cc.TriggerText, 1, 500)),
+			guiRow(guiTextInputPrefilled("response", "Response", "Hi {{.User.Mention}}!", cc.Response, 2, 4000)),
+		},
+	}
+	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
+		b.log.Warn("could not open custom command edit form", "interaction_id", string(in.ID), "err", err)
+	}
 }
 
 func (b *Bot) guiHandleCCAdd(in *mooted.Interaction) {
@@ -639,7 +889,7 @@ func (b *Bot) guiAutorolesView(communityID int64, notice string) (mooted.Embed, 
 		names[roles[i].ID] = roles[i].Name
 	}
 	embed := mooted.Embed{Title: "Autoroles", Color: guiEmbedColor}
-	desc := "Pick a role to add it as an autorole. Pick an autorole to remove it."
+	desc := "Pick a role to add it as an autorole. Pick an autorole to remove it, or use **Clear all** to remove every autorole."
 	if notice != "" {
 		desc = notice + "\n" + desc
 	}
@@ -692,7 +942,11 @@ func (b *Bot) guiAutorolesView(communityID int64, notice string) (mooted.Embed, 
 	if len(remOpts) > 0 {
 		comps = append(comps, guiRow(guiSelect(guiPrefix+"arremove", "Remove an autorole", remOpts)))
 	}
-	comps = append(comps, guiRow(guiButton("Back", 2, guiPrefix+"home")))
+	row := []mooted.ComponentChild{guiButton("Back", 2, guiPrefix+"home")}
+	if len(ids) > 0 {
+		row = append(row, guiButton("Clear all", 4, guiPrefix+"arclear"))
+	}
+	comps = append(comps, guiRow(row...))
 	return embed, comps
 }
 
@@ -702,7 +956,7 @@ func (b *Bot) guiAutomodView(communityID int64, notice string) (mooted.Embed, []
 		b.log.Warn("gui: list automod rules", "err", err)
 	}
 	embed := mooted.Embed{Title: "Automod rules", Color: guiEmbedColor}
-	desc := "Pick a rule to turn it on or off, or delete it. Add new rules with `/automod add`."
+	desc := "Pick a rule to view, edit, turn it on or off, or delete it. Use **Add rule** to make a new one."
 	if notice != "" {
 		desc = notice + "\n" + desc
 	}
@@ -750,7 +1004,7 @@ func (b *Bot) guiAutomodView(communityID int64, notice string) (mooted.Embed, []
 		}
 		comps = append(comps, guiRow(guiSelect(guiPrefix+"amrule", "Choose an automod rule", opts)))
 	}
-	comps = append(comps, guiRow(guiButton("Back", 2, guiPrefix+"home")))
+	comps = append(comps, guiRow(guiButton("Add rule", 3, guiPrefix+"amadd"), guiButton("Back", 2, guiPrefix+"home")))
 	return embed, comps
 }
 
@@ -778,7 +1032,7 @@ func (b *Bot) guiAutomodRuleView(communityID int64, name, notice string) (mooted
 		toggle = guiButton("Enable", 3, guiPrefix+"amtoggle:"+rule.Name)
 	}
 	comps := []mooted.Component{
-		guiRow(toggle, guiButton("Delete rule", 4, guiPrefix+"amdel:"+rule.Name), guiButton("Back", 2, guiPrefix+"automod")),
+		guiRow(toggle, guiButton("Edit rule", 1, guiPrefix+"amedit:"+rule.Name), guiButton("Delete rule", 4, guiPrefix+"amdel:"+rule.Name), guiButton("Back", 2, guiPrefix+"automod")),
 	}
 	return embed, comps
 }
@@ -789,7 +1043,7 @@ func (b *Bot) guiCustomCommandsView(communityID int64, notice string) (mooted.Em
 		b.log.Warn("gui: list custom commands", "err", err)
 	}
 	embed := mooted.Embed{Title: "Custom commands", Color: guiEmbedColor}
-	desc := "Pick a command to view or delete it. Use **Add command** to make a new one."
+	desc := "Pick a command to view, edit, turn it on or off, or delete it. Use **Add command** to make a new one."
 	if notice != "" {
 		desc = notice + "\n" + desc
 	}
@@ -806,7 +1060,10 @@ func (b *Bot) guiCustomCommandsView(communityID int64, notice string) (mooted.Em
 			cc := &cmds[i]
 			flags := ""
 			if cc.CaseSensitive {
-				flags = ", case-sensitive"
+				flags += ", case-sensitive"
+			}
+			if !cc.Enabled {
+				flags += ", disabled"
 			}
 			fmt.Fprintf(&sb, "• `#%d` [%s%s] `%s` → %s\n", cc.ID, cc.TriggerType, flags,
 				truncate(cc.TriggerText, 60), truncate(strings.ReplaceAll(cc.Response, "\n", " "), 80))
@@ -856,20 +1113,32 @@ func (b *Bot) guiCustomCommandView(communityID, id int64, notice string) (mooted
 	if cc.CaseSensitive {
 		kind = "case-sensitive"
 	}
+	state := "on"
+	if !cc.Enabled {
+		state = "off"
+	}
 	embed := mooted.Embed{
 		Title: fmt.Sprintf("Custom command #%d", cc.ID),
 		Color: guiEmbedColor,
 		Fields: []mooted.EmbedField{
+			{Name: "State", Value: state},
 			{Name: "Trigger", Value: truncate(fmt.Sprintf("`%s` (%s, %s)", cc.TriggerText, cc.TriggerType, kind), 1024)},
 			{Name: "Response", Value: truncate(cc.Response, 1024)},
 		},
 		Footer: &mooted.EmbedFooter{Text: "Only you can see this panel."},
 	}
 	if notice != "" {
-		embed.Description = notice
+		embed.Description = truncate(notice, 4000)
+	}
+	toggle := guiButton("Disable", 4, fmt.Sprintf("%scctoggle:%d", guiPrefix, cc.ID))
+	if !cc.Enabled {
+		toggle = guiButton("Enable", 3, fmt.Sprintf("%scctoggle:%d", guiPrefix, cc.ID))
 	}
 	comps := []mooted.Component{
-		guiRow(guiButton("Delete command", 4, fmt.Sprintf("%sccdel:%d", guiPrefix, cc.ID)), guiButton("Back", 2, guiPrefix+"cc")),
+		guiRow(toggle,
+			guiButton("Edit command", 1, fmt.Sprintf("%sccedit:%d", guiPrefix, cc.ID)),
+			guiButton("Delete command", 4, fmt.Sprintf("%sccdel:%d", guiPrefix, cc.ID)),
+			guiButton("Back", 2, guiPrefix+"cc")),
 	}
 	return embed, comps
 }
@@ -898,6 +1167,32 @@ func guiTextInput(customID, label, placeholder string, style, maxLength int) moo
 		Placeholder: truncate(placeholder, 100),
 		MaxLength:   intLimit(maxLength),
 	}
+}
+
+// guiTextInputOptional marks a form field as not required.
+func guiTextInputOptional(c mooted.ComponentChild) mooted.ComponentChild {
+	f := false
+	c.Required = &f
+	return c
+}
+
+// guiTextInputPrefilled builds a form field with a starting value.
+func guiTextInputPrefilled(customID, label, placeholder, value string, style, maxLength int) mooted.ComponentChild {
+	c := guiTextInput(customID, label, placeholder, style, maxLength)
+	c.Value = truncate(value, maxLength)
+	return c
+}
+
+// parseCCTypeInput reads the trigger type field of a custom command form.
+// A suffix of -cs, _cs or " cs" makes the trigger case-sensitive.
+func parseCCTypeInput(v string) (string, bool) {
+	typ := strings.ToLower(strings.TrimSpace(v))
+	caseSensitive := false
+	if strings.HasSuffix(typ, "-cs") || strings.HasSuffix(typ, "_cs") || strings.HasSuffix(typ, " cs") {
+		caseSensitive = true
+		typ = strings.TrimSpace(typ[:len(typ)-3])
+	}
+	return typ, caseSensitive
 }
 
 func guiChannelOrOff(id int64) string {

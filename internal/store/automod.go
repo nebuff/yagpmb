@@ -103,6 +103,19 @@ func (s *Store) SetAutomodRuleEnabled(communityID int64, name string, enabled bo
 	return n > 0, nil
 }
 
+// UpdateAutomodRule saves the editable fields of a rule. It reports whether the rule exists.
+func (s *Store) UpdateAutomodRule(r *AutomodRule) (bool, error) {
+	res, err := s.db.Exec(`UPDATE automod_rules SET trigger_type = ?, config = ?, threshold = ?, window_seconds = ?,
+		action = ?, duration_seconds = ?, delete_message = ? WHERE community_id = ? AND id = ?`,
+		r.TriggerType, r.Config, r.Threshold, r.WindowSeconds, r.Action, r.DurationSeconds, boolToInt(r.DeleteMessage),
+		r.CommunityID, r.ID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 // DeleteAutomodRule deletes a rule and its violation history. It reports whether the rule existed.
 func (s *Store) DeleteAutomodRule(communityID int64, name string) (bool, error) {
 	rule, err := s.GetAutomodRuleByName(communityID, name)
@@ -189,6 +202,46 @@ func (s *Store) ListCustomCommands(communityID int64) ([]CustomCommand, error) {
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// GetCustomCommand returns one custom command of a community.
+func (s *Store) GetCustomCommand(communityID, id int64) (*CustomCommand, error) {
+	row := s.db.QueryRow(`SELECT id, community_id, trigger_type, trigger_text, response, case_sensitive, enabled, created_at
+		FROM custom_commands WHERE community_id = ? AND id = ?`, communityID, id)
+	var c CustomCommand
+	var cs, en int
+	if err := row.Scan(&c.ID, &c.CommunityID, &c.TriggerType, &c.TriggerText, &c.Response, &cs, &en, &c.CreatedAt); err != nil {
+		if errorsIsNoRows(err) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	c.CaseSensitive = cs != 0
+	c.Enabled = en != 0
+	return &c, nil
+}
+
+// UpdateCustomCommand saves the trigger and response of a command. It reports whether the command exists.
+func (s *Store) UpdateCustomCommand(communityID, id int64, triggerType, triggerText, response string, caseSensitive bool) (bool, error) {
+	res, err := s.db.Exec(`UPDATE custom_commands SET trigger_type = ?, trigger_text = ?, response = ?, case_sensitive = ?
+		WHERE community_id = ? AND id = ?`,
+		triggerType, triggerText, response, boolToInt(caseSensitive), communityID, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// SetCustomCommandEnabled turns a custom command on or off. It reports whether the command exists.
+func (s *Store) SetCustomCommandEnabled(communityID, id int64, enabled bool) (bool, error) {
+	res, err := s.db.Exec(`UPDATE custom_commands SET enabled = ? WHERE community_id = ? AND id = ?`,
+		boolToInt(enabled), communityID, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // DeleteCustomCommand removes a custom command scoped to its community.

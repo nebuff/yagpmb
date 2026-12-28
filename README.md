@@ -27,12 +27,12 @@ The link asks for these permissions:
 
 ## Control panel
 
-`/gui` opens a hidden control panel. It uses embeds, buttons, select menus and a modal form.
+`/gui` opens a hidden control panel for every setting of the bot. It uses embeds, buttons, select menus and modal forms.
 
 - **Logging** — shows each log type. Pick a type, then pick a channel or turn it off.
-- **Autoroles** — shows current autoroles. Pick a role to add it, or pick an autorole to remove it.
-- **Automod** — lists rules. Pick a rule to view it, turn it on or off, or delete it. Add new rules with `/automod add`.
-- **Custom commands** — lists commands. Pick a command to view or delete it, or use **Add command** to open a form. You can also remove a command with `/cc remove`.
+- **Autoroles** — shows current autoroles. Pick a role to add it, pick an autorole to remove it, or use **Clear all** to remove every autorole.
+- **Automod** — lists rules. Pick a rule to view, edit, turn it on or off, or delete it. Use **Add rule** to make a new rule in a form.
+- **Custom commands** — lists commands. Pick a command to view, edit, turn it on or off, or delete it. Use **Add command** to open a form.
 - **Refresh** — reloads the panel with current data.
 
 The panel checks your permissions on each click. If you lack permission, the bot shows a hidden error and leaves the panel unchanged.

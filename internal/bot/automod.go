@@ -211,24 +211,27 @@ func parseBoolOption(v string) (bool, bool) {
 	return false, false
 }
 
-func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
+// buildAutomodRule validates the name, trigger type and key=value settings of
+// an automod rule. It returns a rule ready to save, or a message for the user
+// in errMsg. It does not check whether the name is already used.
+func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, string, error) {
 	if len(args) < 2 {
-		b.reply(c, "Usage: `"+slashSubUsage("automod", "add")+"`\n\n"+automodHelpText())
-		return nil
+		return nil, "Usage: `" + slashSubUsage("automod", "add") + "`\n\n" + automodHelpText(), nil
 	}
-	name := args[0]
+	name := strings.TrimSpace(args[0])
+	if name == "" {
+		return nil, "❌ Give the rule a name.", nil
+	}
 	if len([]rune(name)) > 50 {
-		b.reply(c, "❌ Rule name must be 50 characters or fewer.")
-		return nil
+		return nil, "❌ Rule name must be 50 characters or fewer.", nil
 	}
 	triggerType := normalizeAutomodType(args[1])
 	if triggerType == "" {
-		b.reply(c, "❌ Type must be one of: spam, links, invites, words, caps, mentions.")
-		return nil
+		return nil, "❌ Type must be one of: spam, links, invites, words, caps, mentions.", nil
 	}
 
 	rule := &store.AutomodRule{
-		CommunityID:     c.CommunityID,
+		CommunityID:     communityID,
 		Name:            name,
 		Enabled:         true,
 		TriggerType:     triggerType,
@@ -245,53 +248,52 @@ func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
 	for _, kv := range args[2:] {
 		key, val, ok := strings.Cut(kv, "=")
 		if !ok {
-			b.reply(c, fmt.Sprintf("❌ Option %q must be key=value (for example `threshold=2`).", kv))
-			return nil
+			return nil, fmt.Sprintf("❌ Option %q must be key=value (for example `threshold=2`).", kv), nil
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		val = strings.TrimSpace(val)
 		intVal := func(min, max int) (int, bool) {
 			n, err := strconv.Atoi(val)
 			if err != nil || n < min || n > max {
-				b.reply(c, fmt.Sprintf("❌ `%s` must be a number from %d to %d.", key, min, max))
 				return 0, false
 			}
 			return n, true
+		}
+		intMsg := func(min, max int) string {
+			return fmt.Sprintf("❌ `%s` must be a number from %d to %d.", key, min, max)
 		}
 		switch key {
 		case "count":
 			n, ok := intVal(1, 1000)
 			if !ok {
-				return nil
+				return nil, intMsg(1, 1000), nil
 			}
 			cfg.Count = n
 		case "seconds":
 			n, ok := intVal(1, 86400)
 			if !ok {
-				return nil
+				return nil, intMsg(1, 86400), nil
 			}
 			cfg.Seconds = n
 		case "percent":
 			n, ok := intVal(1, 100)
 			if !ok {
-				return nil
+				return nil, intMsg(1, 100), nil
 			}
 			cfg.Percent = n
 		case "minlen":
 			n, ok := intVal(1, 5000)
 			if !ok {
-				return nil
+				return nil, intMsg(1, 5000), nil
 			}
 			cfg.MinLen = n
 		case "words":
 			cfg.Words = splitList(val)
 			if len(cfg.Words) == 0 {
-				b.reply(c, "❌ `words` needs at least one word (words=foo,bar).")
-				return nil
+				return nil, "❌ `words` needs at least one word (words=foo,bar).", nil
 			}
 			if len(cfg.Words) > 1000 {
-				b.reply(c, "❌ Too many words (maximum 1000).")
-				return nil
+				return nil, "❌ Too many words (maximum 1000).", nil
 			}
 		case "domains":
 			raw := splitList(val)
@@ -303,45 +305,39 @@ func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
 		case "threshold":
 			n, ok := intVal(1, 1000)
 			if !ok {
-				return nil
+				return nil, intMsg(1, 1000), nil
 			}
 			rule.Threshold = n
 		case "window":
 			d, err := parseDuration(val)
 			if err != nil || d < time.Second {
-				b.reply(c, "❌ `window` must be a duration of at least 1s (for example 10m, 1h, 7d).")
-				return nil
+				return nil, "❌ `window` must be a duration of at least 1s (for example 10m, 1h, 7d).", nil
 			}
 			if d > 365*24*time.Hour {
-				b.reply(c, "❌ `window` cannot be longer than 365 days.")
-				return nil
+				return nil, "❌ `window` cannot be longer than 365 days.", nil
 			}
 			rule.WindowSeconds = int(d / time.Second)
 		case "action":
 			act := strings.ToLower(val)
 			if act != "mute" && act != "kick" && act != "ban" {
-				b.reply(c, "❌ `action` must be mute, kick or ban.")
-				return nil
+				return nil, "❌ `action` must be mute, kick or ban.", nil
 			}
 			rule.Action = act
 		case "duration":
 			d, err := parseDuration(val)
 			if err != nil {
-				b.reply(c, "❌ `duration` must be a duration (for example 10m, 1h, 7d; 0 for a permanent ban).")
-				return nil
+				return nil, "❌ `duration` must be a duration (for example 10m, 1h, 7d; 0 for a permanent ban).", nil
 			}
 			rule.DurationSeconds = int(d / time.Second)
 			durationSet = true
 		case "delete":
 			del, ok := parseBoolOption(val)
 			if !ok {
-				b.reply(c, "❌ `delete` must be on or off.")
-				return nil
+				return nil, "❌ `delete` must be on or off.", nil
 			}
 			rule.DeleteMessage = del
 		default:
-			b.reply(c, "❌ Unknown option `"+key+"`. Options: count, seconds, percent, minlen, words, domains, threshold, window, action, duration, delete.")
-			return nil
+			return nil, "❌ Unknown option `" + key + "`. Options: count, seconds, percent, minlen, words, domains, threshold, window, action, duration, delete.", nil
 		}
 	}
 
@@ -352,20 +348,17 @@ func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
 			cfg.Count = 4
 		}
 		if cfg.Count < 2 || cfg.Count > 50 {
-			b.reply(c, "❌ `count` for spam must be between 2 and 50 identical messages.")
-			return nil
+			return nil, "❌ `count` for spam must be between 2 and 50 identical messages.", nil
 		}
 		if cfg.Seconds == 0 {
 			cfg.Seconds = 30
 		}
 		if cfg.Seconds < 1 || cfg.Seconds > 3600 {
-			b.reply(c, "❌ `seconds` for spam must be between 1 and 3600.")
-			return nil
+			return nil, "❌ `seconds` for spam must be between 1 and 3600.", nil
 		}
 	case "words":
 		if len(cfg.Words) == 0 {
-			b.reply(c, "❌ The words type needs a list: `words=badword1,badword2`.")
-			return nil
+			return nil, "❌ The words type needs a list: `words=badword1,badword2`.", nil
 		}
 	case "caps":
 		if cfg.Percent == 0 {
@@ -379,8 +372,7 @@ func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
 			cfg.Count = 5
 		}
 		if cfg.Count < 1 || cfg.Count > 100 {
-			b.reply(c, "❌ `count` for mentions must be between 1 and 100.")
-			return nil
+			return nil, "❌ `count` for mentions must be between 1 and 100.", nil
 		}
 	}
 
@@ -391,8 +383,7 @@ func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
 	case "mute":
 		if rule.DurationSeconds == 0 {
 			if durationSet {
-				b.reply(c, "❌ `duration` for a mute must be at least 1m.")
-				return nil
+				return nil, "❌ `duration` for a mute must be at least 1m.", nil
 			}
 			rule.DurationSeconds = 600
 		}
@@ -400,8 +391,7 @@ func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
 			rule.DurationSeconds = 60
 		}
 		if rule.DurationSeconds > 28*86400 {
-			b.reply(c, "❌ A mute cannot be longer than 28 days. Use a ban for longer punishments.")
-			return nil
+			return nil, "❌ A mute cannot be longer than 28 days. Use a ban for longer punishments.", nil
 		}
 	case "ban":
 		if !durationSet {
@@ -411,12 +401,24 @@ func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
 
 	rawCfg, err := json.Marshal(cfg)
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	rule.Config = string(rawCfg)
+	return rule, "", nil
+}
 
-	if existing, err := b.db.GetAutomodRuleByName(c.CommunityID, name); err == nil && existing != nil {
-		b.reply(c, fmt.Sprintf("A rule named `%s` already exists.", name))
+func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
+	rule, errMsg, err := buildAutomodRule(c.CommunityID, args)
+	if err != nil {
+		return err
+	}
+	if errMsg != "" {
+		b.reply(c, errMsg)
+		return nil
+	}
+
+	if existing, err := b.db.GetAutomodRuleByName(c.CommunityID, rule.Name); err == nil && existing != nil {
+		b.reply(c, fmt.Sprintf("A rule named `%s` already exists.", rule.Name))
 		return nil
 	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
@@ -427,6 +429,59 @@ func (b *Bot) addAutomodRule(c *CmdCtx, args []string) error {
 	}
 	b.reply(c, fmt.Sprintf("Added automod rule `%s`: %s → %s", rule.Name, automodTriggerSummary(rule), automodEffectSummary(rule)))
 	return nil
+}
+
+// automodSettingsString turns a stored rule back into key=value settings text,
+// used to fill the edit form.
+func automodSettingsString(rule *store.AutomodRule) string {
+	c := parseAutomodConfig(rule.Config)
+	threshold := rule.Threshold
+	if threshold < 1 {
+		threshold = 1
+	}
+	window := rule.WindowSeconds
+	if window < 1 {
+		window = 600
+	}
+	parts := []string{
+		fmt.Sprintf("threshold=%d", threshold),
+		"window=" + formatDuration(time.Duration(window)*time.Second),
+		"action=" + rule.Action,
+	}
+	switch rule.Action {
+	case "mute":
+		dur := rule.DurationSeconds
+		if dur < 60 {
+			dur = 600
+		}
+		parts = append(parts, "duration="+formatDuration(time.Duration(dur)*time.Second))
+	case "ban":
+		parts = append(parts, "duration="+formatDuration(time.Duration(rule.DurationSeconds)*time.Second))
+	}
+	if rule.DeleteMessage {
+		parts = append(parts, "delete=on")
+	} else {
+		parts = append(parts, "delete=off")
+	}
+	switch rule.TriggerType {
+	case "spam":
+		count, seconds := automodSpamParams(c)
+		parts = append(parts, fmt.Sprintf("count=%d", count), fmt.Sprintf("seconds=%d", seconds))
+	case "links":
+		if len(c.Domains) > 0 {
+			parts = append(parts, "domains="+strings.Join(c.Domains, ","))
+		}
+	case "words":
+		if len(c.Words) > 0 {
+			parts = append(parts, "words="+strings.Join(c.Words, ","))
+		}
+	case "caps":
+		percent, minlen := automodCapsParams(c)
+		parts = append(parts, fmt.Sprintf("percent=%d", percent), fmt.Sprintf("minlen=%d", minlen))
+	case "mentions":
+		parts = append(parts, fmt.Sprintf("count=%d", automodMentionThreshold(c)))
+	}
+	return strings.Join(parts, " ")
 }
 
 func parseAutomodConfig(raw string) automodConfig {

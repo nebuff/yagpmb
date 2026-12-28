@@ -155,40 +155,51 @@ func (b *Bot) addCustomCommand(c *CmdCtx) error {
 	return nil
 }
 
+// validateCustomCommand checks the fields of a custom command and returns them
+// trimmed and normalized. When a field is invalid it returns a message for the
+// user in errMsg.
+func validateCustomCommand(triggerType, triggerText, response string, caseSensitive bool) (typ, trig, resp, errMsg string) {
+	typ = strings.ToLower(strings.TrimSpace(triggerType))
+	trig = strings.TrimSpace(triggerText)
+	resp = strings.TrimSpace(response)
+	switch typ {
+	case "startswith", "contains", "exact", "regex":
+	default:
+		return "", "", "", "Trigger type must be startswith, contains, exact or regex."
+	}
+	if trig == "" {
+		return "", "", "", "The trigger cannot be empty."
+	}
+	if len([]rune(trig)) > 500 {
+		return "", "", "", "The trigger must be 500 characters or fewer."
+	}
+	if resp == "" {
+		return "", "", "", "The response cannot be empty."
+	}
+	if len([]rune(resp)) > 4000 {
+		return "", "", "", "The response must be 4000 characters or fewer (Mooted's message limit)."
+	}
+	if typ == "regex" {
+		pattern := "(?m)" + trig
+		if !caseSensitive {
+			pattern = "(?mi)" + trig
+		}
+		if _, err := regexp.Compile(pattern); err != nil {
+			return "", "", "", "Invalid regex: " + err.Error()
+		}
+	}
+	if _, err := parseTemplate(resp); err != nil {
+		return "", "", "", "Invalid template: " + err.Error()
+	}
+	return typ, trig, resp, ""
+}
+
 // createCustomCommand validates the fields and saves a new custom command.
 // When a field is invalid it returns a message for the user in errMsg and a nil error.
 func (b *Bot) createCustomCommand(communityID int64, triggerType, triggerText, response string, caseSensitive bool) (cc *store.CustomCommand, errMsg string, err error) {
-	triggerType = strings.ToLower(strings.TrimSpace(triggerType))
-	triggerText = strings.TrimSpace(triggerText)
-	response = strings.TrimSpace(response)
-	switch triggerType {
-	case "startswith", "contains", "exact", "regex":
-	default:
-		return nil, "Trigger type must be startswith, contains, exact or regex.", nil
-	}
-	if triggerText == "" {
-		return nil, "The trigger cannot be empty.", nil
-	}
-	if len([]rune(triggerText)) > 500 {
-		return nil, "The trigger must be 500 characters or fewer.", nil
-	}
-	if response == "" {
-		return nil, "The response cannot be empty.", nil
-	}
-	if len([]rune(response)) > 4000 {
-		return nil, "The response must be 4000 characters or fewer (Mooted's message limit).", nil
-	}
-	if triggerType == "regex" {
-		pattern := "(?m)" + triggerText
-		if !caseSensitive {
-			pattern = "(?mi)" + triggerText
-		}
-		if _, err := regexp.Compile(pattern); err != nil {
-			return nil, "Invalid regex: " + err.Error(), nil
-		}
-	}
-	if _, err := parseTemplate(response); err != nil {
-		return nil, "Invalid template: " + err.Error(), nil
+	triggerType, triggerText, response, errMsg = validateCustomCommand(triggerType, triggerText, response, caseSensitive)
+	if errMsg != "" {
+		return nil, errMsg, nil
 	}
 	cc = &store.CustomCommand{
 		CommunityID:   communityID,
@@ -203,6 +214,17 @@ func (b *Bot) createCustomCommand(communityID int64, triggerType, triggerText, r
 		return nil, "", err
 	}
 	return cc, "", nil
+}
+
+// updateCustomCommand validates the fields and saves changes to an existing
+// custom command. A non-empty errMsg means a field is invalid.
+func (b *Bot) updateCustomCommand(communityID, id int64, triggerType, triggerText, response string, caseSensitive bool) (found bool, errMsg string, err error) {
+	triggerType, triggerText, response, errMsg = validateCustomCommand(triggerType, triggerText, response, caseSensitive)
+	if errMsg != "" {
+		return false, errMsg, nil
+	}
+	found, err = b.db.UpdateCustomCommand(communityID, id, triggerType, triggerText, response, caseSensitive)
+	return found, "", err
 }
 
 // ---------------------------------------------------------------------------

@@ -544,3 +544,285 @@ func TestGUICustomCommandsFlow(t *testing.T) {
 		t.Fatalf("non-GUI component got %d responses, want 0", len(calls))
 	}
 }
+
+func TestGUIAutorolesClear(t *testing.T) {
+	e := newTestEnv(t)
+	if _, err := e.db.AddAutorole(1, 7, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.AddAutorole(1, 8, 1); err != nil {
+		t.Fatal(err)
+	}
+	id := e.component(100, "gui:autoroles")
+	resp := interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if findComponent(resp, "gui:arclear") == nil {
+		t.Fatal("autoroles view is missing the Clear all button")
+	}
+
+	id = e.component(100, "gui:arclear")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if ids, _ := e.b.db.ListAutoroles(1); len(ids) != 0 {
+		t.Fatalf("autoroles after clear = %v, want none", ids)
+	}
+	if !strings.Contains(resp.Embeds[0].Description, "Removed 2 autorole") {
+		t.Fatalf("after clear = %q", resp.Embeds[0].Description)
+	}
+	if findComponent(resp, "gui:arclear") != nil {
+		t.Error("Clear all button is still shown with no autoroles")
+	}
+
+	// A plain member cannot clear autoroles.
+	id = e.component(200, "gui:arclear")
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
+		t.Fatalf("regular member on clear got: %+v", resp)
+	}
+}
+
+func TestGUIAutomodAddAndEdit(t *testing.T) {
+	e := newTestEnv(t)
+
+	// The rule list offers Add rule.
+	id := e.component(100, "gui:automod")
+	resp := interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if findComponent(resp, "gui:amadd") == nil {
+		t.Fatal("automod view is missing the Add rule button")
+	}
+
+	// Add rule opens a modal form.
+	id = e.component(100, "gui:amadd")
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "modal" || resp.CustomID != "gui:ammodal" || resp.Title != "Add automod rule" {
+		t.Fatalf("add rule button gave: %+v", resp)
+	}
+	validateComponents(t, resp.Components)
+	for _, field := range []string{"name", "type", "settings"} {
+		if in := findComponent(resp, field); in == nil || in.Type != 4 {
+			t.Fatalf("modal field %q = %+v", field, in)
+		}
+	}
+
+	// A bad submit shows an error and saves nothing.
+	id = e.modal(100, "gui:ammodal", map[string]string{"name": "badwords", "type": "words", "settings": ""})
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "update" || len(resp.Embeds) != 1 || !strings.Contains(resp.Embeds[0].Description, "needs a list") {
+		t.Fatalf("bad automod modal gave: %+v", resp)
+	}
+	if rules, _ := e.b.db.ListAutomodRules(1); len(rules) != 0 {
+		t.Fatalf("rules after bad submit = %+v", rules)
+	}
+
+	// A valid submit saves the rule.
+	id = e.modal(100, "gui:ammodal", map[string]string{
+		"name": "badwords", "type": "words",
+		"settings": "words=bad,ugly threshold=2 window=1h action=mute duration=5m",
+	})
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Added rule `badwords`") {
+		t.Fatalf("after add rule = %q", resp.Embeds[0].Description)
+	}
+	rule, err := e.b.db.GetAutomodRuleByName(1, "badwords")
+	if err != nil {
+		t.Fatalf("rule not saved: %v", err)
+	}
+	if rule.TriggerType != "words" || rule.Threshold != 2 || rule.WindowSeconds != 3600 || rule.Action != "mute" || rule.DurationSeconds != 300 || !rule.Enabled {
+		t.Fatalf("stored rule = %+v", rule)
+	}
+
+	// A duplicate name is refused.
+	id = e.modal(100, "gui:ammodal", map[string]string{"name": "badwords", "type": "words", "settings": "words=x"})
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "already exists") {
+		t.Fatalf("duplicate add rule = %q", resp.Embeds[0].Description)
+	}
+
+	// The rule view offers Edit rule, and the edit form is prefilled.
+	id = e.component(100, "gui:amrule", "badwords")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if findComponent(resp, "gui:amedit:badwords") == nil {
+		t.Fatal("rule view is missing the Edit rule button")
+	}
+	id = e.component(100, "gui:amedit:badwords")
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "modal" || resp.CustomID != "gui:amemodal:badwords" || resp.Title != "Edit automod rule" {
+		t.Fatalf("edit rule button gave: %+v", resp)
+	}
+	validateComponents(t, resp.Components)
+	if in := findComponent(resp, "type"); in == nil || in.Value != "words" {
+		t.Fatalf("edit type field = %+v, want value words", in)
+	}
+	if in := findComponent(resp, "settings"); in == nil || !strings.Contains(in.Value, "words=bad,ugly") || !strings.Contains(in.Value, "threshold=2") {
+		t.Fatalf("edit settings field = %+v", in)
+	}
+
+	// Disable the rule, then edit it: the rule stays disabled.
+	id = e.component(100, "gui:amtoggle:badwords")
+	resp = interactionResponse(t, e.f, id)
+	if got, _ := e.b.db.GetAutomodRuleByName(1, "badwords"); got.Enabled {
+		t.Fatal("rule was not disabled")
+	}
+	id = e.modal(100, "gui:amemodal:badwords", map[string]string{
+		"type": "words", "settings": "words=foo threshold=3 window=2h action=kick delete=off",
+	})
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Saved rule `badwords`") {
+		t.Fatalf("after edit rule = %q", resp.Embeds[0].Description)
+	}
+	rule, err = e.b.db.GetAutomodRuleByName(1, "badwords")
+	if err != nil {
+		t.Fatalf("rule not found after edit: %v", err)
+	}
+	if rule.Enabled {
+		t.Error("edit turned a disabled rule back on")
+	}
+	if rule.Threshold != 3 || rule.WindowSeconds != 7200 || rule.Action != "kick" || rule.DeleteMessage || rule.DurationSeconds != 0 {
+		t.Fatalf("edited rule = %+v", rule)
+	}
+	if !strings.Contains(rule.Config, `"foo"`) || strings.Contains(rule.Config, `"bad"`) {
+		t.Fatalf("edited rule config = %s", rule.Config)
+	}
+
+	// Editing a missing rule shows a notice.
+	id = e.component(100, "gui:amedit:missing")
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "no longer exists") {
+		t.Fatalf("edit missing rule = %q", resp.Embeds[0].Description)
+	}
+	id = e.modal(100, "gui:amemodal:missing", map[string]string{"type": "words", "settings": "words=x"})
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "no longer exists") {
+		t.Fatalf("edit missing rule modal = %q", resp.Embeds[0].Description)
+	}
+
+	// A plain member cannot open the add form or submit it.
+	id = e.component(200, "gui:amadd")
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
+		t.Fatalf("regular member on add rule got: %+v", resp)
+	}
+	id = e.modal(200, "gui:ammodal", map[string]string{"name": "nope", "type": "caps"})
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
+		t.Fatalf("regular member on add rule modal got: %+v", resp)
+	}
+}
+
+func TestGUICustomCommandEditAndToggle(t *testing.T) {
+	e := newTestEnv(t)
+	if err := e.db.AddCustomCommand(&store.CustomCommand{
+		CommunityID: 1, TriggerType: "startswith", TriggerText: "hello",
+		Response: "Hi {{.User.Mention}}", Enabled: true, CreatedAt: time.Now().Unix(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The command view offers edit and disable.
+	id := e.component(100, "gui:ccpick", "1")
+	resp := interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if btn := findComponent(resp, "gui:cctoggle:1"); btn == nil || btn.Label != "Disable" || btn.Style != 4 {
+		t.Fatalf("toggle button = %+v, want Disable (style 4)", btn)
+	}
+	if findComponent(resp, "gui:ccedit:1") == nil {
+		t.Fatal("command view is missing the Edit command button")
+	}
+
+	// Disable, then check the list, then enable again.
+	id = e.component(100, "gui:cctoggle:1")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	cc, err := e.db.GetCustomCommand(1, 1)
+	if err != nil || cc.Enabled {
+		t.Fatalf("command after toggle = %+v, err %v", cc, err)
+	}
+	if !strings.Contains(resp.Embeds[0].Description, "disabled") {
+		t.Fatalf("after disable = %q", resp.Embeds[0].Description)
+	}
+	if btn := findComponent(resp, "gui:cctoggle:1"); btn == nil || btn.Label != "Enable" || btn.Style != 3 {
+		t.Fatalf("toggle button after disable = %+v, want Enable (style 3)", btn)
+	}
+	id = e.component(100, "gui:cc")
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "disabled") {
+		t.Fatalf("list does not show disabled state: %q", resp.Embeds[0].Description)
+	}
+	id = e.component(100, "gui:cctoggle:1")
+	resp = interactionResponse(t, e.f, id)
+	if got, _ := e.db.GetCustomCommand(1, 1); !got.Enabled {
+		t.Fatal("command was not enabled again")
+	}
+
+	// Edit opens a prefilled modal.
+	id = e.component(100, "gui:ccedit:1")
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "modal" || resp.CustomID != "gui:cceditmodal:1" || resp.Title != "Edit custom command" {
+		t.Fatalf("edit button gave: %+v", resp)
+	}
+	validateComponents(t, resp.Components)
+	if in := findComponent(resp, "type"); in == nil || in.Value != "startswith" {
+		t.Fatalf("edit type field = %+v, want startswith", in)
+	}
+	if in := findComponent(resp, "trigger"); in == nil || in.Value != "hello" {
+		t.Fatalf("edit trigger field = %+v", in)
+	}
+	if in := findComponent(resp, "response"); in == nil || in.Value != "Hi {{.User.Mention}}" {
+		t.Fatalf("edit response field = %+v", in)
+	}
+
+	// A bad type keeps the old values.
+	id = e.modal(100, "gui:cceditmodal:1", map[string]string{"type": "bogus", "trigger": "x", "response": "y"})
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "Trigger type must be") {
+		t.Fatalf("bad edit gave: %q", resp.Embeds[0].Description)
+	}
+	if got, _ := e.db.GetCustomCommand(1, 1); got.TriggerText != "hello" || got.TriggerType != "startswith" {
+		t.Fatalf("command changed after bad edit: %+v", got)
+	}
+
+	// A valid edit saves the new fields.
+	id = e.modal(100, "gui:cceditmodal:1", map[string]string{"type": "exact-cs", "trigger": "Ping", "response": "pong {{.User.Username}}"})
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Saved custom command `#1`") {
+		t.Fatalf("after edit = %q", resp.Embeds[0].Description)
+	}
+	cc, err = e.db.GetCustomCommand(1, 1)
+	if err != nil || cc.TriggerType != "exact" || !cc.CaseSensitive || cc.TriggerText != "Ping" || cc.Response != "pong {{.User.Username}}" {
+		t.Fatalf("edited command = %+v, err %v", cc, err)
+	}
+
+	// Editing a missing command shows a notice.
+	id = e.component(100, "gui:ccedit:99")
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "no longer exists") {
+		t.Fatalf("edit missing command = %q", resp.Embeds[0].Description)
+	}
+	id = e.modal(100, "gui:cceditmodal:99", map[string]string{"type": "exact", "trigger": "x", "response": "y"})
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "no longer exists") {
+		t.Fatalf("edit missing command modal = %q", resp.Embeds[0].Description)
+	}
+
+	// A plain member cannot toggle or edit.
+	id = e.component(200, "gui:cctoggle:1")
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
+		t.Fatalf("regular member on toggle got: %+v", resp)
+	}
+	id = e.component(200, "gui:ccedit:1")
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
+		t.Fatalf("regular member on edit got: %+v", resp)
+	}
+	id = e.modal(200, "gui:cceditmodal:1", map[string]string{"type": "exact", "trigger": "x", "response": "y"})
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
+		t.Fatalf("regular member on edit modal got: %+v", resp)
+	}
+}
