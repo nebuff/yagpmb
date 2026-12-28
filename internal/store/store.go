@@ -1,5 +1,5 @@
 // Package store keeps YAGPMB data in SQLite: settings, warnings, notes,
-// mod log entries, timed bans, automod rules and custom commands.
+// mod log entries, timed bans, automod rules, custom commands and reaction roles.
 package store
 
 import (
@@ -42,6 +42,29 @@ CREATE TABLE IF NOT EXISTS autoroles (
 	created_at INTEGER NOT NULL,
 	PRIMARY KEY (community_id, role_id)
 );
+
+CREATE TABLE IF NOT EXISTS reaction_role_groups (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	name TEXT NOT NULL COLLATE NOCASE,
+	channel_id INTEGER NOT NULL,
+	message_id INTEGER NOT NULL,
+	title TEXT NOT NULL DEFAULT '',
+	description TEXT NOT NULL DEFAULT '',
+	exclusive INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	UNIQUE (community_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_reaction_role_groups_message ON reaction_role_groups (community_id, message_id);
+
+CREATE TABLE IF NOT EXISTS reaction_role_options (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	group_id INTEGER NOT NULL,
+	emoji TEXT NOT NULL,
+	role_id INTEGER NOT NULL,
+	UNIQUE (group_id, emoji)
+);
+CREATE INDEX IF NOT EXISTS idx_reaction_role_options_group ON reaction_role_options (group_id, id);
 
 CREATE TABLE IF NOT EXISTS warnings (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -56,8 +56,10 @@ func New(cfg *config.Config, api *mooted.Client, db *store.Store, log *slog.Logg
 	b.registerModeration()
 	b.registerLogging()
 	b.registerAutorole()
+	b.registerReactionRoles()
 	b.registerAutomod()
 	b.registerCustomCommands()
+	b.registerUtility()
 	b.registerGUI()
 	return b
 }
@@ -227,6 +229,10 @@ func (b *Bot) handleEvent(ev mooted.Event) {
 		b.handleMessageUpdate(ev)
 	case "MESSAGE_DELETE":
 		b.handleMessageDelete(ev)
+	case "MESSAGE_REACTION_ADD":
+		b.handleReactionEvent(ev, true)
+	case "MESSAGE_REACTION_REMOVE":
+		b.handleReactionEvent(ev, false)
 	case "MEMBER_ADD":
 		b.handleMemberAdd(ev)
 	case "MEMBER_REMOVE":
@@ -294,6 +300,33 @@ func (b *Bot) reply(c *CmdCtx, text string) {
 	}
 	if _, err := b.send(c.ChannelID, mooted.SendMessage{Content: text}); err != nil {
 		b.log.Warn("could not send reply", "channel_id", c.ChannelID, "err", err)
+	}
+}
+
+// replyEmbed sends a command response with one embed. For slash commands the
+// response is sent as the hidden interaction reply instead.
+func (b *Bot) replyEmbed(c *CmdCtx, embed mooted.Embed) {
+	if c == nil {
+		return
+	}
+	if c.interaction != nil {
+		if c.replied {
+			return
+		}
+		c.replied = true
+		err := b.api.RespondInteraction(string(c.interaction.ID), mooted.InteractionResponse{
+			Type:            "reply",
+			Ephemeral:       true,
+			Embeds:          []mooted.Embed{embed},
+			AllowedMentions: mooted.NoMentions(),
+		})
+		if err != nil {
+			b.log.Warn("could not answer interaction", "interaction_id", string(c.interaction.ID), "err", err)
+		}
+		return
+	}
+	if err := b.sendEmbed(c.ChannelID, embed); err != nil {
+		b.log.Warn("could not send embed reply", "channel_id", c.ChannelID, "err", err)
 	}
 }
 

@@ -459,6 +459,21 @@ func (c *Client) GetMessages(channelID int64, limit int, before int64) ([]Messag
 	return out.Messages, nil
 }
 
+// AddReaction adds the bot's reaction to a message.
+func (c *Client) AddReaction(channelID, messageID int64, emoji string) error {
+	return c.put(fmt.Sprintf("/channels/%d/messages/%d/reactions/%s", channelID, messageID, url.PathEscape(emoji)), nil, nil)
+}
+
+// RemoveOwnReaction removes the bot's own reaction from a message.
+func (c *Client) RemoveOwnReaction(channelID, messageID int64, emoji string) error {
+	return c.del(fmt.Sprintf("/channels/%d/messages/%d/reactions/%s", channelID, messageID, url.PathEscape(emoji)), nil)
+}
+
+// RemoveUserReaction removes someone else's reaction from a message.
+func (c *Client) RemoveUserReaction(channelID, messageID int64, emoji string, userID int64) error {
+	return c.del(fmt.Sprintf("/channels/%d/messages/%d/reactions/%s/%d", channelID, messageID, url.PathEscape(emoji), userID), nil)
+}
+
 // BulkDeleteMessages deletes up to 100 messages from one channel and returns the deleted IDs.
 func (c *Client) BulkDeleteMessages(channelID int64, ids []int64, reason string) ([]int64, error) {
 	body := struct {

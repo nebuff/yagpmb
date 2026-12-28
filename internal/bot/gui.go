@@ -20,6 +20,8 @@ const (
 	guiCCEditModalPrefix      = "gui:cceditmodal:"
 	guiAutomodModalID         = "gui:ammodal"
 	guiAutomodEditModalPrefix = "gui:amemodal:"
+	guiRRCreateModalID        = "gui:rrcreatemodal"
+	guiRRAddModalPrefix       = "gui:rraddmodal:"
 	guiEmbedColor             = 0x5865f2
 )
 
@@ -28,8 +30,10 @@ var (
 	guiPanelPerms = []string{"manageMessages", "manageChannels", "manageRoles", "manageCommunity"}
 	// guiLogsPerms may open the logging overview.
 	guiLogsPerms = []string{"manageMessages", "manageChannels", "manageCommunity"}
-	// guiAutorolePerms may change autoroles.
+	// guiAutorolePerms may change autoroles and reaction roles.
 	guiAutorolePerms = []string{"manageRoles", "manageCommunity"}
+	// guiReactionRolePerms may change reaction role menus.
+	guiReactionRolePerms = []string{"manageRoles", "manageCommunity"}
 	// guiManagePerms may change automod rules and custom commands.
 	guiManagePerms = []string{"manageMessages", "manageCommunity"}
 )
@@ -111,6 +115,18 @@ func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 		b.guiHandleAutoroleRemove(in)
 	case "arclear":
 		b.guiHandleAutoroleClear(in)
+	case "reactionroles":
+		b.guiHandleReactionRoles(in)
+	case "rrpick":
+		b.guiHandleRRPick(in)
+	case "rrcreate":
+		b.guiHandleRRCreateForm(in)
+	case "rradd":
+		b.guiHandleRRAddForm(in, arg)
+	case "rrrmopt":
+		b.guiHandleRRRemoveOption(in, arg)
+	case "rrdel":
+		b.guiHandleRRDelete(in, arg)
 	case "automod":
 		b.guiHandleAutomodList(in)
 	case "amadd":
@@ -150,6 +166,10 @@ func (b *Bot) handleModalSubmit(in *mooted.Interaction) {
 		b.guiHandleAutomodModalAdd(in)
 	case strings.HasPrefix(in.CustomID, guiAutomodEditModalPrefix):
 		b.guiHandleAutomodModalEdit(in, strings.TrimPrefix(in.CustomID, guiAutomodEditModalPrefix))
+	case in.CustomID == guiRRCreateModalID:
+		b.guiHandleRRModalCreate(in)
+	case strings.HasPrefix(in.CustomID, guiRRAddModalPrefix):
+		b.guiHandleRRModalAddOption(in, strings.TrimPrefix(in.CustomID, guiRRAddModalPrefix))
 	}
 }
 
@@ -432,6 +452,233 @@ func (b *Bot) guiHandleAutoroleClear(in *mooted.Interaction) {
 		notice = fmt.Sprintf("✅ Removed %d autorole(s).", n)
 	}
 	embed, comps := b.guiAutorolesView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleReactionRoles(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiReactionRolePerms...) {
+		return
+	}
+	embed, comps := b.guiReactionRolesView(in.CommunityID, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleRRPick(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiReactionRolePerms...) {
+		return
+	}
+	if len(in.Values) == 0 {
+		embed, comps := b.guiReactionRolesView(in.CommunityID, "")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	groupID, err := strconv.ParseInt(in.Values[0], 10, 64)
+	if err != nil || groupID < 1 {
+		embed, comps := b.guiReactionRolesView(in.CommunityID, "❌ That role menu is not valid.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	embed, comps := b.guiReactionRoleView(in.CommunityID, groupID, "")
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleRRCreateForm(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiReactionRolePerms...) {
+		return
+	}
+	req := mooted.InteractionResponse{
+		Type:     "modal",
+		CustomID: guiRRCreateModalID,
+		Title:    "Add role menu",
+		Components: []mooted.Component{
+			guiRow(guiTextInput("name", "Group name", "roles", 1, 50)),
+			guiRow(guiTextInput("channel", "Channel (#channel or ID)", "#roles", 1, 100)),
+			guiRow(guiTextInput("title", "Menu title", "Pick your roles", 1, 256)),
+			guiRow(guiTextInputOptional(guiTextInput("description", "Description", "Choose the roles you want.", 2, 2000))),
+			guiRow(guiTextInputOptional(guiTextInput("exclusive", "Exclusive (on or off)", "off", 1, 10))),
+		},
+	}
+	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
+		b.log.Warn("could not open reaction role form", "interaction_id", string(in.ID), "err", err)
+	}
+}
+
+func (b *Bot) guiHandleRRModalCreate(in *mooted.Interaction) {
+	if !b.guiAllowed(in, guiReactionRolePerms...) {
+		return
+	}
+	group, errMsg, err := b.createReactionRoleMenu(in.CommunityID,
+		in.Fields["name"], in.Fields["channel"], in.Fields["title"], in.Fields["description"], in.Fields["exclusive"])
+	notice := ""
+	switch {
+	case err != nil:
+		b.log.Warn("gui: add role menu", "err", err)
+		notice = "❌ Could not save the role menu."
+	case errMsg != "":
+		notice = errMsg
+	default:
+		notice = fmt.Sprintf("✅ Created role menu `%s`.", group.Name)
+	}
+	embed, comps := b.guiReactionRolesView(in.CommunityID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleRRAddForm(in *mooted.Interaction, idStr string) {
+	if !b.guiAllowed(in, guiReactionRolePerms...) {
+		return
+	}
+	groupID, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || groupID < 1 {
+		embed, comps := b.guiReactionRolesView(in.CommunityID, "❌ That role menu is not valid.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	if _, err := b.db.GetReactionRoleGroupByID(in.CommunityID, groupID); err != nil {
+		embed, comps := b.guiReactionRolesView(in.CommunityID, "❌ That role menu no longer exists.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	req := mooted.InteractionResponse{
+		Type:     "modal",
+		CustomID: guiRRAddModalPrefix + int64String(groupID),
+		Title:    "Add role option",
+		Components: []mooted.Component{
+			guiRow(guiTextInput("emoji", "Emoji", "👍", 1, 40)),
+			guiRow(guiTextInput("role", "Role (@role, ID or name)", "@Member", 1, 100)),
+		},
+	}
+	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
+		b.log.Warn("could not open reaction role option form", "interaction_id", string(in.ID), "err", err)
+	}
+}
+
+func (b *Bot) guiHandleRRModalAddOption(in *mooted.Interaction, idStr string) {
+	if !b.guiAllowed(in, guiReactionRolePerms...) {
+		return
+	}
+	groupID, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || groupID < 1 {
+		embed, comps := b.guiReactionRolesView(in.CommunityID, "❌ That role menu is not valid.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	group, err := b.db.GetReactionRoleGroupByID(in.CommunityID, groupID)
+	if err != nil {
+		embed, comps := b.guiReactionRolesView(in.CommunityID, "❌ That role menu no longer exists.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	_, warning, errMsg, err := b.addReactionRoleOptionToGroup(in.CommunityID, group.Name, in.Fields["emoji"], in.Fields["role"])
+	notice := ""
+	switch {
+	case err != nil:
+		b.log.Warn("gui: add role option", "err", err)
+		notice = "❌ Could not save the role option."
+	case errMsg != "":
+		notice = errMsg
+	default:
+		notice = fmt.Sprintf("✅ Added %s to `%s`.", strings.TrimSpace(in.Fields["emoji"]), group.Name)
+		if warning != "" {
+			notice += "\n" + warning
+		}
+	}
+	embed, comps := b.guiReactionRoleView(in.CommunityID, groupID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleRRRemoveOption(in *mooted.Interaction, idStr string) {
+	if !b.guiAllowed(in, guiReactionRolePerms...) {
+		return
+	}
+	groupID, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || groupID < 1 {
+		embed, comps := b.guiReactionRolesView(in.CommunityID, "❌ That role menu is not valid.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	if len(in.Values) == 0 {
+		embed, comps := b.guiReactionRoleView(in.CommunityID, groupID, "")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	group, err := b.db.GetReactionRoleGroupByID(in.CommunityID, groupID)
+	if err != nil {
+		embed, comps := b.guiReactionRolesView(in.CommunityID, "❌ That role menu no longer exists.")
+		b.guiUpdate(in, embed, comps)
+		return
+	}
+	notice := ""
+	optID, err := strconv.ParseInt(in.Values[0], 10, 64)
+	if err != nil || optID < 1 {
+		notice = "❌ That option is not valid."
+	} else {
+		opts, oerr := b.db.ListReactionRoleOptions(group.ID)
+		if oerr != nil {
+			b.log.Warn("gui: list role options", "err", oerr)
+			notice = "❌ Could not load the role menu."
+		} else {
+			var target *store.ReactionRoleOption
+			for i := range opts {
+				if opts[i].ID == optID {
+					target = &opts[i]
+					break
+				}
+			}
+			if target == nil {
+				notice = "❌ That option no longer exists."
+			} else {
+				warning, errMsg, rerr := b.removeReactionRoleOption(group, target)
+				switch {
+				case rerr != nil:
+					b.log.Warn("gui: remove role option", "err", rerr)
+					notice = "❌ Could not remove the option."
+				case errMsg != "":
+					notice = errMsg
+				default:
+					notice = fmt.Sprintf("✅ Removed %s from `%s`.", target.Emoji, group.Name)
+					if warning != "" {
+						notice += "\n" + warning
+					}
+				}
+			}
+		}
+	}
+	embed, comps := b.guiReactionRoleView(in.CommunityID, groupID, notice)
+	b.guiUpdate(in, embed, comps)
+}
+
+func (b *Bot) guiHandleRRDelete(in *mooted.Interaction, idStr string) {
+	if !b.guiAllowed(in, guiReactionRolePerms...) {
+		return
+	}
+	groupID, err := strconv.ParseInt(idStr, 10, 64)
+	notice := ""
+	if err != nil || groupID < 1 {
+		notice = "❌ That role menu is not valid."
+	} else {
+		name := ""
+		if group, gerr := b.db.GetReactionRoleGroupByID(in.CommunityID, groupID); gerr == nil {
+			name = group.Name
+		}
+		warning, errMsg, derr := b.deleteReactionRoleGroupByID(in.CommunityID, groupID)
+		switch {
+		case derr != nil:
+			b.log.Warn("gui: delete role menu", "err", derr)
+			notice = "❌ Could not delete the role menu."
+		case errMsg != "":
+			notice = errMsg
+		default:
+			if name != "" {
+				notice = fmt.Sprintf("✅ Deleted role menu `%s`.", name)
+			} else {
+				notice = "✅ Deleted role menu."
+			}
+			if warning != "" {
+				notice += "\n" + warning
+			}
+		}
+	}
+	embed, comps := b.guiReactionRolesView(in.CommunityID, notice)
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -750,6 +997,141 @@ func (b *Bot) guiHandleCCAdd(in *mooted.Interaction) {
 }
 
 // ---------------------------------------------------------------------------
+// Reaction role views
+
+func (b *Bot) guiReactionRolesView(communityID int64, notice string) (mooted.Embed, []mooted.Component) {
+	groups, err := b.db.ListReactionRoleGroups(communityID)
+	if err != nil {
+		b.log.Warn("gui: list reaction role groups", "err", err)
+	}
+	embed := mooted.Embed{Title: "Reaction roles", Color: guiEmbedColor}
+	desc := "Pick a role menu to view or change it. Use **Add menu** to post a new role menu."
+	if notice != "" {
+		desc = notice + "\n" + desc
+	}
+	if len(groups) == 0 {
+		desc += "\n\nNo role menus yet."
+	} else {
+		var sb strings.Builder
+		sb.WriteString("\n\n")
+		limit := len(groups)
+		if limit > 25 {
+			limit = 25
+		}
+		for i := 0; i < limit; i++ {
+			g := &groups[i]
+			count := 0
+			if opts, oerr := b.db.ListReactionRoleOptions(g.ID); oerr == nil {
+				count = len(opts)
+			}
+			mode := "any roles"
+			if g.Exclusive {
+				mode = "exclusive"
+			}
+			fmt.Fprintf(&sb, "• `%s` in %s — %d role(s), %s\n", g.Name, mentionChannel(g.ChannelID), count, mode)
+		}
+		if len(groups) > limit {
+			fmt.Fprintf(&sb, "… and %d more.\n", len(groups)-limit)
+		}
+		desc += sb.String()
+	}
+	embed.Description = truncate(desc, 4096)
+	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
+	var comps []mooted.Component
+	if len(groups) > 0 {
+		var selOpts []mooted.SelectOption
+		for i := range groups {
+			g := &groups[i]
+			count := 0
+			if opts, oerr := b.db.ListReactionRoleOptions(g.ID); oerr == nil {
+				count = len(opts)
+			}
+			mode := "any roles"
+			if g.Exclusive {
+				mode = "exclusive"
+			}
+			selOpts = append(selOpts, mooted.SelectOption{
+				Label:       truncate(g.Name, 100),
+				Value:       int64String(g.ID),
+				Description: truncate(fmt.Sprintf("%d role(s) · %s", count, mode), 100),
+			})
+			if len(selOpts) == 25 {
+				break
+			}
+		}
+		comps = append(comps, guiRow(guiSelect(guiPrefix+"rrpick", "Choose a role menu", selOpts)))
+	}
+	comps = append(comps, guiRow(guiButton("Add menu", 3, guiPrefix+"rrcreate"), guiButton("Back", 2, guiPrefix+"home")))
+	return embed, comps
+}
+
+func (b *Bot) guiReactionRoleView(communityID, groupID int64, notice string) (mooted.Embed, []mooted.Component) {
+	group, err := b.db.GetReactionRoleGroupByID(communityID, groupID)
+	if err != nil {
+		return b.guiReactionRolesView(communityID, "❌ That role menu no longer exists.")
+	}
+	opts, err := b.db.ListReactionRoleOptions(group.ID)
+	if err != nil {
+		b.log.Warn("gui: list reaction role options", "err", err)
+	}
+	names := b.guiRoleNames(communityID)
+	embed := mooted.Embed{
+		Title:  "Role menu: " + truncate(group.Name, 200),
+		Color:  guiEmbedColor,
+		Footer: &mooted.EmbedFooter{Text: "Only you can see this panel."},
+	}
+	mode := "any number of roles per member"
+	if group.Exclusive {
+		mode = "exclusive (one role per member)"
+	}
+	var sb strings.Builder
+	if notice != "" {
+		sb.WriteString(notice + "\n")
+	}
+	fmt.Fprintf(&sb, "**Channel:** %s\n**Message ID:** %d\n**Mode:** %s\n", mentionChannel(group.ChannelID), group.MessageID, mode)
+	if group.Title != "" {
+		fmt.Fprintf(&sb, "**Title:** %s\n", group.Title)
+	}
+	if group.Description != "" {
+		fmt.Fprintf(&sb, "**Description:** %s\n", truncate(group.Description, 300))
+	}
+	if len(opts) == 0 {
+		sb.WriteString("\n**Options:** none yet. Use **Add option**.")
+	} else {
+		sb.WriteString("\n**Options:**\n")
+		for i := range opts {
+			o := &opts[i]
+			label := mentionRole(o.RoleID)
+			if n := names[o.RoleID]; n != "" {
+				label += " (" + n + ")"
+			}
+			fmt.Fprintf(&sb, "• %s → %s\n", o.Emoji, label)
+		}
+	}
+	embed.Description = truncate(sb.String(), 4096)
+	comps := []mooted.Component{
+		guiRow(
+			guiButton("Add option", 3, fmt.Sprintf("%srradd:%d", guiPrefix, group.ID)),
+			guiButton("Delete menu", 4, fmt.Sprintf("%srrdel:%d", guiPrefix, group.ID)),
+			guiButton("Back", 2, guiPrefix+"reactionroles"),
+		),
+	}
+	if len(opts) > 0 {
+		var selOpts []mooted.SelectOption
+		for i := range opts {
+			o := &opts[i]
+			label := o.Emoji + " → " + mentionRole(o.RoleID)
+			if n := names[o.RoleID]; n != "" {
+				label = o.Emoji + " → " + n
+			}
+			selOpts = append(selOpts, mooted.SelectOption{Label: truncate(label, 100), Value: int64String(o.ID)})
+		}
+		comps = append(comps, guiRow(guiSelect(fmt.Sprintf("%srrrmopt:%d", guiPrefix, group.ID), "Remove an option", selOpts)))
+	}
+	return embed, comps
+}
+
+// ---------------------------------------------------------------------------
 // Views
 
 func (b *Bot) guiHomeView(communityID int64, notice string) (mooted.Embed, []mooted.Component) {
@@ -790,7 +1172,16 @@ func (b *Bot) guiHomeView(communityID int64, notice string) (mooted.Embed, []moo
 	if err != nil {
 		b.log.Warn("gui: list custom commands", "err", err)
 	}
+	rrText := "none"
+	if groups, gerr := b.db.ListReactionRoleGroups(communityID); gerr != nil {
+		b.log.Warn("gui: list reaction role groups", "err", gerr)
+	} else if len(groups) == 1 {
+		rrText = "1 menu"
+	} else if len(groups) > 1 {
+		rrText = fmt.Sprintf("%d menus", len(groups))
+	}
 	embed.Fields = append(embed.Fields,
+		mooted.EmbedField{Name: "Reaction roles", Value: rrText, Inline: true},
 		mooted.EmbedField{Name: "Automod", Value: ruleText, Inline: true},
 		mooted.EmbedField{Name: "Custom commands", Value: strconv.Itoa(len(ccs)), Inline: true},
 	)
@@ -799,6 +1190,7 @@ func (b *Bot) guiHomeView(communityID int64, notice string) (mooted.Embed, []moo
 		guiRow(
 			guiButton("Logging", 1, guiPrefix+"logs"),
 			guiButton("Autoroles", 1, guiPrefix+"autoroles"),
+			guiButton("Reaction roles", 1, guiPrefix+"reactionroles"),
 			guiButton("Automod", 1, guiPrefix+"automod"),
 			guiButton("Custom commands", 1, guiPrefix+"cc"),
 		),

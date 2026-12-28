@@ -169,6 +169,47 @@ func slashCommands() []mooted.ApplicationCommand {
 			sub("remove", "Remove a custom command", req(limit(opt("id", "Custom command ID", "integer"), 1, 1000000000))),
 			sub("help", "Show custom command help and variables"),
 		),
+		appCmd("reactionrole", "Manage reaction role menus: react with an emoji to get a role.", "manageRoles",
+			sub("list", "List reaction role menus"),
+			sub("show", "Show one reaction role menu", req(opt("name", "Menu name", "string"))),
+			sub("create", "Post a new reaction role menu",
+				req(opt("name", "Menu name", "string")),
+				req(opt("channel", "Channel for the menu message", "channel")),
+				req(opt("title", "Embed title", "string")),
+				opt("description", "Text above the role list", "string"),
+				opt("exclusive", "Only one role from this menu at a time", "boolean"),
+			),
+			sub("add", "Add an emoji and role to a menu",
+				req(opt("name", "Menu name", "string")),
+				req(opt("emoji", "Emoji members react with", "string")),
+				req(opt("role", "Role to give", "role")),
+			),
+			sub("remove", "Remove an emoji option from a menu",
+				req(opt("name", "Menu name", "string")),
+				req(opt("emoji", "Emoji to remove", "string")),
+			),
+			sub("delete", "Delete a reaction role menu and its message", req(opt("name", "Menu name", "string"))),
+			sub("help", "Show reaction role help"),
+		),
+		appCmd("ping", "Show the bot's API latency and uptime.", ""),
+		appCmd("userinfo", "Show information about a member.", "",
+			opt("user", "Member to look up. Default is you.", "user"),
+		),
+		appCmd("serverinfo", "Show information about this community.", ""),
+		appCmd("avatar", "Show a member's avatar.", "",
+			opt("user", "Member whose avatar to show. Default is you.", "user"),
+		),
+		appCmd("role", "Give, take or list roles of a member.", "manageRoles",
+			sub("list", "List a member's roles", opt("user", "Member to look up. Default is you.", "user")),
+			sub("add", "Give a role to a member",
+				req(opt("user", "Member to give the role to", "user")),
+				req(opt("role", "Role to give", "role")),
+			),
+			sub("remove", "Take a role from a member",
+				req(opt("user", "Member to take the role from", "user")),
+				req(opt("role", "Role to take", "role")),
+			),
+		),
 	}
 }
 
@@ -595,6 +636,88 @@ var slashBuilders = map[string]slashArgsBuilder{
 			return nil, "", "Unknown cc subcommand."
 		}
 	},
+	"reactionrole": func(in *mooted.Interaction) ([]string, string, string) {
+		switch sub := interactionSubcommand(in); sub {
+		case "", "list":
+			return []string{"list"}, "", ""
+		case "help":
+			return []string{"help"}, "", ""
+		case "show", "delete":
+			name := strings.TrimSpace(optString(in, "name"))
+			if name == "" {
+				return nil, "", "Give the menu name."
+			}
+			return []string{sub, name}, "", ""
+		case "create":
+			name := strings.TrimSpace(optString(in, "name"))
+			channel, ok := optMention(in, "channel", "<#")
+			title := strings.TrimSpace(optString(in, "title"))
+			if name == "" || !ok || title == "" {
+				return nil, "", "Give a menu name, a channel and a title."
+			}
+			desc := strings.TrimSpace(optString(in, "description"))
+			exclusive := "off"
+			if optBool(in, "exclusive") {
+				exclusive = "on"
+			}
+			return []string{"create", name, channel, title, desc, exclusive}, "", ""
+		case "add":
+			name := strings.TrimSpace(optString(in, "name"))
+			emoji := strings.TrimSpace(optString(in, "emoji"))
+			role, ok := optMention(in, "role", "<@&")
+			if name == "" || emoji == "" || !ok {
+				return nil, "", "Give a menu name, an emoji and a role."
+			}
+			return []string{"add", name, emoji, role}, "", ""
+		case "remove":
+			name := strings.TrimSpace(optString(in, "name"))
+			emoji := strings.TrimSpace(optString(in, "emoji"))
+			if name == "" || emoji == "" {
+				return nil, "", "Give a menu name and an emoji."
+			}
+			return []string{"remove", name, emoji}, "", ""
+		default:
+			return nil, "", "Unknown reactionrole subcommand."
+		}
+	},
+	"ping": func(in *mooted.Interaction) ([]string, string, string) {
+		return nil, "", ""
+	},
+	"userinfo": func(in *mooted.Interaction) ([]string, string, string) {
+		if user, ok := optMention(in, "user", "<@"); ok {
+			return []string{user}, "", ""
+		}
+		return nil, "", ""
+	},
+	"serverinfo": func(in *mooted.Interaction) ([]string, string, string) {
+		return nil, "", ""
+	},
+	"avatar": func(in *mooted.Interaction) ([]string, string, string) {
+		if user, ok := optMention(in, "user", "<@"); ok {
+			return []string{user}, "", ""
+		}
+		return nil, "", ""
+	},
+	"role": func(in *mooted.Interaction) ([]string, string, string) {
+		switch sub := interactionSubcommand(in); sub {
+		case "", "list":
+			if user, ok := optMention(in, "user", "<@"); ok {
+				return []string{"list", user}, "", ""
+			}
+			return []string{"list"}, "", ""
+		case "help":
+			return []string{"help"}, "", ""
+		case "add", "remove":
+			user, uok := optMention(in, "user", "<@")
+			role, rok := optMention(in, "role", "<@&")
+			if !uok || !rok {
+				return nil, "", "Give a member and a role."
+			}
+			return []string{sub, user, role}, "", ""
+		default:
+			return nil, "", "Unknown role subcommand."
+		}
+	},
 }
 
 // ---------------------------------------------------------------------------
@@ -764,7 +887,7 @@ func (b *Bot) slashFullHelp() string {
 	for _, d := range defs {
 		byName[d.Name] = d
 	}
-	categories := []string{"Moderation", "Logging", "Autorole", "Automod", "Custom commands", "General"}
+	categories := []string{"Moderation", "Logging", "Autorole", "Reaction roles", "Automod", "Custom commands", "Roles", "Utility", "General"}
 	var out strings.Builder
 	out.WriteString("**YAGPMB slash commands**\nType `/` in a channel to pick a command.\n")
 	for _, cat := range categories {
