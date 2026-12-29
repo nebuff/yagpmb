@@ -57,6 +57,7 @@ func New(cfg *config.Config, api *mooted.Client, db *store.Store, log *slog.Logg
 	b.registerLogging()
 	b.registerAutorole()
 	b.registerReactionRoles()
+	b.registerGiveaways()
 	b.registerAutomod()
 	b.registerCustomCommands()
 	b.registerUtility()
@@ -124,6 +125,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	schedCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go b.timedBanLoop(schedCtx)
+	go b.giveawayLoop(schedCtx)
 
 	return b.pollLoop(ctx)
 }

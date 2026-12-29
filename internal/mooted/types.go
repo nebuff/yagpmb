@@ -316,6 +316,7 @@ type Message struct {
 type SendMessage struct {
 	Content         string           `json:"content,omitempty"`
 	Embeds          []Embed          `json:"embeds,omitempty"`
+	Components      []Component      `json:"components,omitempty"`
 	ReplyToID       int64            `json:"replyToId,omitempty"`
 	AllowedMentions *AllowedMentions `json:"allowed_mentions,omitempty"`
 }
@@ -495,6 +496,9 @@ func (in *Interaction) FieldString(name string) string {
 					return v
 				}
 			}
+			// An empty list means the member picked nothing (for example an
+			// optional dropdown). Treat it as an empty value, not as "[]".
+			return ""
 		}
 	}
 	return rawFieldText(raw)

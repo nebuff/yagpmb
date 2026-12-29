@@ -1,6 +1,6 @@
 # YAGPMB
 
-YAGPMB is a Go port of YAGPDB for Mooted. It gives a Mooted community moderation, automod, logging, autoroles, reaction roles and simple custom commands. It stores all settings in SQLite.
+YAGPMB is a Go port of YAGPDB for Mooted. It gives a Mooted community moderation, automod, logging, autoroles, reaction roles, giveaways and simple custom commands. It stores all settings in SQLite.
 
 All built-in commands are slash commands. Replies to slash commands are hidden and visible only to the person who ran the command. Custom commands post a reply in the channel.
 
@@ -33,6 +33,7 @@ The link asks for these permissions:
 - **Logging** — shows each log type. Pick a type, then pick a channel or turn it off.
 - **Autoroles** — shows current autoroles. Pick a role to add it, pick an autorole to remove it, or use **Clear all** to remove every autorole.
 - **Reaction roles** — lists role menus. Pick a menu to view it, add an option, remove an option or delete it. Use **Add menu** to post a new menu.
+- **Giveaways** — lists giveaways. Pick one to view it, end it, reroll a winner or delete it. Use **Start giveaway** to open a form with a prize, duration, winner count, channel and an optional required role.
 - **Automod** — lists rules. Pick a rule to view, edit, turn it on or off, or delete it. Use **Add rule** to make a new rule in a form.
 - **Custom commands** — lists commands. Pick a command to view, edit, turn it on or off, or delete it. Use **Add command** to open a form.
 - **Refresh** — reloads the panel with current data.
@@ -49,6 +50,17 @@ The panel checks your permissions on each click. If you lack permission, the bot
 - `/reactionrole list`, `/reactionrole show name:<name>` and `/reactionrole delete name:<name>` manage menus.
 
 Members react with the emoji to get the role. Removing the reaction removes the role. With `exclusive` on, a member can hold only one role from that menu.
+
+## Giveaways
+
+`/giveaway` starts and manages giveaways. A giveaway is a bot message with an embed and an **Enter giveaway** button.
+
+- `/giveaway create prize:<prize> duration:<time> [winners:<count>] [channel:<#channel>] [role:<@role>] [description:<text>]` posts a giveaway. `channel` defaults to the current channel. `winners` defaults to 1 and can be up to 20. Use `role` to require a role to enter.
+- `/giveaway list`, `/giveaway show id:<n>`, `/giveaway end id:<n>`, `/giveaway reroll id:<n> [winners:<count>]`, `/giveaway delete id:<n>` and `/giveaway help` manage giveaways.
+
+Members click **Enter giveaway** to join once. When the time ends, the bot picks random winner(s), updates the message and announces the winners in the channel. If no one entered, no winner is picked. `reroll` picks new winner(s) to replace old winners (1 by default).
+
+Durations use formats like `30s`, `10m`, `2h`, `1d` and `1w`.
 
 ## Other commands
 

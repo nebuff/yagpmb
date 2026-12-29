@@ -191,6 +191,25 @@ func slashCommands() []mooted.ApplicationCommand {
 			sub("delete", "Delete a reaction role menu and its message", req(opt("name", "Menu name", "string"))),
 			sub("help", "Show reaction role help"),
 		),
+		appCmd("giveaway", "Start and manage giveaways with an Enter button and random winners.", "manageMessages",
+			sub("list", "List giveaways"),
+			sub("show", "Show one giveaway", req(limit(opt("id", "Giveaway number", "integer"), 1, 1000000000))),
+			sub("create", "Start a giveaway",
+				req(opt("prize", "What the winner gets", "string")),
+				req(opt("duration", "How long it runs: 10m, 2h, 1d or 1w", "string")),
+				limit(opt("winners", "How many winners (1-20). Default is 1.", "integer"), 1, 20),
+				opt("channel", "Channel to post it in. Default is this channel.", "channel"),
+				opt("role", "Role members need to enter. Optional.", "role"),
+				opt("description", "Extra text for the giveaway embed. Optional.", "string"),
+			),
+			sub("end", "End a giveaway now and pick winners", req(limit(opt("id", "Giveaway number", "integer"), 1, 1000000000))),
+			sub("reroll", "Pick new winner(s) to replace old winners",
+				req(limit(opt("id", "Giveaway number", "integer"), 1, 1000000000)),
+				limit(opt("winners", "How many new winners (1-20). Default is 1.", "integer"), 1, 20),
+			),
+			sub("delete", "Delete a giveaway and its message", req(limit(opt("id", "Giveaway number", "integer"), 1, 1000000000))),
+			sub("help", "Show giveaway help"),
+		),
 		appCmd("ping", "Show the bot's API latency and uptime.", ""),
 		appCmd("userinfo", "Show information about a member.", "",
 			opt("user", "Member to look up. Default is you.", "user"),
@@ -680,6 +699,58 @@ var slashBuilders = map[string]slashArgsBuilder{
 			return nil, "", "Unknown reactionrole subcommand."
 		}
 	},
+	"giveaway": func(in *mooted.Interaction) ([]string, string, string) {
+		switch sub := interactionSubcommand(in); sub {
+		case "", "list":
+			return []string{"list"}, "", ""
+		case "help":
+			return []string{"help"}, "", ""
+		case "show", "end", "stop", "delete", "del":
+			id, ok := optInt(in, "id")
+			if !ok || id < 1 {
+				return nil, "", "Give the giveaway number."
+			}
+			return []string{sub, strconv.Itoa(id)}, "", ""
+		case "create", "start":
+			prize := strings.TrimSpace(optString(in, "prize"))
+			duration := strings.TrimSpace(optString(in, "duration"))
+			if prize == "" || duration == "" {
+				return nil, "", "Give a prize and a duration."
+			}
+			winners := 1
+			if n, ok := optInt(in, "winners"); ok {
+				if n < 1 || n > maxGiveawayWinners {
+					return nil, "", fmt.Sprintf("Winners must be a number from 1 to %d.", maxGiveawayWinners)
+				}
+				winners = n
+			}
+			channel := "<#" + int64String(in.ChannelID) + ">"
+			if ch, ok := optMention(in, "channel", "<#"); ok {
+				channel = ch
+			}
+			role := ""
+			if r, ok := optMention(in, "role", "<@&"); ok {
+				role = r
+			}
+			desc := strings.TrimSpace(optString(in, "description"))
+			return []string{"create", prize, duration, strconv.Itoa(winners), channel, role, desc}, "", ""
+		case "reroll":
+			id, ok := optInt(in, "id")
+			if !ok || id < 1 {
+				return nil, "", "Give the giveaway number."
+			}
+			count := 1
+			if n, ok := optInt(in, "winners"); ok {
+				if n < 1 || n > maxGiveawayWinners {
+					return nil, "", fmt.Sprintf("Winners must be a number from 1 to %d.", maxGiveawayWinners)
+				}
+				count = n
+			}
+			return []string{"reroll", strconv.Itoa(id), strconv.Itoa(count)}, "", ""
+		default:
+			return nil, "", "Unknown giveaway subcommand."
+		}
+	},
 	"ping": func(in *mooted.Interaction) ([]string, string, string) {
 		return nil, "", ""
 	},
@@ -887,7 +958,7 @@ func (b *Bot) slashFullHelp() string {
 	for _, d := range defs {
 		byName[d.Name] = d
 	}
-	categories := []string{"Moderation", "Logging", "Autorole", "Reaction roles", "Automod", "Custom commands", "Roles", "Utility", "General"}
+	categories := []string{"Moderation", "Logging", "Autorole", "Reaction roles", "Giveaways", "Automod", "Custom commands", "Roles", "Utility", "General"}
 	var out strings.Builder
 	out.WriteString("**YAGPMB slash commands**\nType `/` in a channel to pick a command.\n")
 	for _, cat := range categories {

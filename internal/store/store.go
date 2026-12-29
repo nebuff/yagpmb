@@ -1,5 +1,6 @@
 // Package store keeps YAGPMB data in SQLite: settings, warnings, notes,
-// mod log entries, timed bans, automod rules, custom commands and reaction roles.
+// mod log entries, timed bans, automod rules, custom commands, reaction roles
+// and giveaways.
 package store
 
 import (
@@ -65,6 +66,33 @@ CREATE TABLE IF NOT EXISTS reaction_role_options (
 	UNIQUE (group_id, emoji)
 );
 CREATE INDEX IF NOT EXISTS idx_reaction_role_options_group ON reaction_role_options (group_id, id);
+
+CREATE TABLE IF NOT EXISTS giveaways (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	channel_id INTEGER NOT NULL,
+	message_id INTEGER NOT NULL DEFAULT 0,
+	prize TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	winner_count INTEGER NOT NULL DEFAULT 1,
+	required_role_id INTEGER NOT NULL DEFAULT 0,
+	host_id INTEGER NOT NULL DEFAULT 0,
+	host_name TEXT NOT NULL DEFAULT '',
+	ends_at INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	ended_at INTEGER NOT NULL DEFAULT 0,
+	winners TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS idx_giveaways_due ON giveaways (ended_at, ends_at);
+CREATE INDEX IF NOT EXISTS idx_giveaways_message ON giveaways (community_id, message_id);
+
+CREATE TABLE IF NOT EXISTS giveaway_entries (
+	giveaway_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL,
+	username TEXT NOT NULL DEFAULT '',
+	entered_at INTEGER NOT NULL,
+	PRIMARY KEY (giveaway_id, user_id)
+);
 
 CREATE TABLE IF NOT EXISTS warnings (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

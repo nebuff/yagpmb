@@ -68,6 +68,41 @@ func TestModalComponentJSON(t *testing.T) {
 	}
 }
 
+func TestSendMessageComponentsJSON(t *testing.T) {
+	msg := SendMessage{
+		Content: "Giveaway",
+		Embeds:  []Embed{{Title: "Prize"}},
+		Components: []Component{{
+			Type: 1,
+			Components: []ComponentChild{{
+				Type: 2, Style: 3, Label: "Enter giveaway", CustomID: "giveaway:enter:1",
+			}},
+		}},
+	}
+	data, err := json.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Components []Component `json:"components"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Components) != 1 || len(decoded.Components[0].Components) != 1 {
+		t.Fatalf("message JSON = %s, want one row with one button", data)
+	}
+	btn := decoded.Components[0].Components[0]
+	if btn.CustomID != "giveaway:enter:1" || btn.Label != "Enter giveaway" || btn.Style != 3 {
+		t.Fatalf("decoded button = %+v", btn)
+	}
+	for _, want := range []string{`"components":[{"type":1`, `"custom_id":"giveaway:enter:1"`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("message JSON is missing %s: %s", want, data)
+		}
+	}
+}
+
 func TestInteractionFormFields(t *testing.T) {
 	raw := `{
 		"id": "int_1", "type": "MODAL_SUBMIT", "customId": "gui:test",
@@ -76,6 +111,7 @@ func TestInteractionFormFields(t *testing.T) {
 			"name": "roles",
 			"channel": [10],
 			"role": [7],
+			"empty_role": [],
 			"exclusive": "on",
 			"case_sensitive": true,
 			"count": 3
@@ -99,6 +135,12 @@ func TestInteractionFormFields(t *testing.T) {
 	}
 	if id, ok := in.FieldID("role"); !ok || id != 7 {
 		t.Errorf("FieldID(role) = %d, %v, want 7, true", id, ok)
+	}
+	if got := in.FieldString("empty_role"); got != "" {
+		t.Errorf("FieldString(empty_role) = %q, want empty", got)
+	}
+	if id, ok := in.FieldID("empty_role"); ok || id != 0 {
+		t.Errorf("FieldID(empty_role) = %d, %v, want 0, false", id, ok)
 	}
 	if v, ok := in.FieldBool("case_sensitive"); !ok || !v {
 		t.Errorf("FieldBool(case_sensitive) = %v, %v, want true, true", v, ok)

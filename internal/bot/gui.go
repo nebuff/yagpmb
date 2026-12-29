@@ -22,6 +22,7 @@ const (
 	guiAutomodEditModalPrefix = "gui:amemodal:"
 	guiRRCreateModalID        = "gui:rrcreatemodal"
 	guiRRAddModalPrefix       = "gui:rraddmodal:"
+	guiGWCreateModalID        = "gui:gwcreatemodal"
 	guiEmbedColor             = 0x5865f2
 )
 
@@ -34,6 +35,8 @@ var (
 	guiAutorolePerms = []string{"manageRoles", "manageCommunity"}
 	// guiReactionRolePerms may change reaction role menus.
 	guiReactionRolePerms = []string{"manageRoles", "manageCommunity"}
+	// guiGiveawayPerms may create and manage giveaways.
+	guiGiveawayPerms = []string{"manageMessages", "manageCommunity"}
 	// guiManagePerms may change automod rules and custom commands.
 	guiManagePerms = []string{"manageMessages", "manageCommunity"}
 )
@@ -87,6 +90,10 @@ func (b *Bot) cmdGUI(c *CmdCtx) error {
 // Interaction routing
 
 func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
+	if strings.HasPrefix(in.CustomID, giveawayPrefix) {
+		b.handleGiveawayComponent(in)
+		return
+	}
 	if !strings.HasPrefix(in.CustomID, guiPrefix) {
 		return
 	}
@@ -127,6 +134,18 @@ func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 		b.guiHandleRRRemoveOption(in, arg)
 	case "rrdel":
 		b.guiHandleRRDelete(in, arg)
+	case "giveaways":
+		b.guiHandleGiveaways(in)
+	case "gwcreate":
+		b.guiHandleGWCreateForm(in)
+	case "gwpick":
+		b.guiHandleGWPick(in)
+	case "gwend":
+		b.guiHandleGWEnd(in, arg)
+	case "gwreroll":
+		b.guiHandleGWReroll(in, arg)
+	case "gwdel":
+		b.guiHandleGWDelete(in, arg)
 	case "automod":
 		b.guiHandleAutomodList(in)
 	case "amadd":
@@ -170,6 +189,8 @@ func (b *Bot) handleModalSubmit(in *mooted.Interaction) {
 		b.guiHandleRRModalCreate(in)
 	case strings.HasPrefix(in.CustomID, guiRRAddModalPrefix):
 		b.guiHandleRRModalAddOption(in, strings.TrimPrefix(in.CustomID, guiRRAddModalPrefix))
+	case in.CustomID == guiGWCreateModalID:
+		b.guiHandleGWModalCreate(in)
 	}
 }
 
@@ -1198,6 +1219,7 @@ func (b *Bot) guiHomeView(communityID int64, notice string) (mooted.Embed, []moo
 	}
 	embed.Fields = append(embed.Fields,
 		mooted.EmbedField{Name: "Reaction roles", Value: rrText, Inline: true},
+		mooted.EmbedField{Name: "Giveaways", Value: b.guiGiveawaySummary(communityID), Inline: true},
 		mooted.EmbedField{Name: "Automod", Value: ruleText, Inline: true},
 		mooted.EmbedField{Name: "Custom commands", Value: strconv.Itoa(len(ccs)), Inline: true},
 	)
@@ -1207,10 +1229,13 @@ func (b *Bot) guiHomeView(communityID int64, notice string) (mooted.Embed, []moo
 			guiButton("Logging", 1, guiPrefix+"logs"),
 			guiButton("Autoroles", 1, guiPrefix+"autoroles"),
 			guiButton("Reaction roles", 1, guiPrefix+"reactionroles"),
+			guiButton("Giveaways", 1, guiPrefix+"giveaways"),
 			guiButton("Automod", 1, guiPrefix+"automod"),
-			guiButton("Custom commands", 1, guiPrefix+"cc"),
 		),
-		guiRow(guiButton("Refresh", 2, guiPrefix+"home")),
+		guiRow(
+			guiButton("Custom commands", 1, guiPrefix+"cc"),
+			guiButton("Refresh", 2, guiPrefix+"home"),
+		),
 	}
 	return embed, comps
 }
@@ -1581,6 +1606,15 @@ func guiModalInput(customID, placeholder string, style, maxLength int) mooted.Co
 func guiModalInputOptional(c mooted.ComponentChild) mooted.ComponentChild {
 	f := false
 	c.Required = &f
+	return c
+}
+
+// guiModalSelectOptional marks a dropdown field as optional, so the member can
+// skip it. The minimum number of choices becomes zero.
+func guiModalSelectOptional(c mooted.ComponentChild) mooted.ComponentChild {
+	c = guiModalInputOptional(c)
+	zero := 0
+	c.MinValues = &zero
 	return c
 }
 
