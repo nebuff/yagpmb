@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/store"
 )
 
@@ -16,7 +16,7 @@ func (b *Bot) guiHandleGiveaways(in *mooted.Interaction) {
 	if !b.guiAllowed(in, guiGiveawayPerms...) {
 		return
 	}
-	embed, comps := b.guiGiveawaysView(in.CommunityID, "")
+	embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "")
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -36,8 +36,8 @@ func (b *Bot) guiHandleGWCreateForm(in *mooted.Interaction) {
 			guiModalPart("Required role", "Optional. Members need this role to enter.", guiModalSelectOptional(guiModalRoleSelect("role", "Choose a role (optional)"))),
 		},
 	}
-	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
-		b.log.Warn("could not open giveaway form", "interaction_id", string(in.ID), "err", err)
+	if _, err := b.api.RespondToInteraction(b.ctx(), in.ID, req); err != nil {
+		b.log.Warn("could not open giveaway form", "interaction_id", in.ID, "err", err)
 	}
 }
 
@@ -46,36 +46,36 @@ func (b *Bot) guiHandleGWModalCreate(in *mooted.Interaction) {
 		return
 	}
 	winners := 1
-	if s := strings.TrimSpace(in.FieldString("winners")); s != "" {
+	if s := strings.TrimSpace(interactionFieldString(in, "winners")); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 || n > maxGiveawayWinners {
-			embed, comps := b.guiGiveawaysView(in.CommunityID, fmt.Sprintf("❌ Winners must be a number from 1 to %d.", maxGiveawayWinners))
+			embed, comps := b.guiGiveawaysView(interactionCommunityID(in), fmt.Sprintf("❌ Winners must be a number from 1 to %d.", maxGiveawayWinners))
 			b.guiUpdate(in, embed, comps)
 			return
 		}
 		winners = n
 	}
-	channelID, ok := in.FieldID("channel")
+	channelID, ok := interactionFieldID(in, "channel")
 	if !ok {
-		if s := strings.TrimSpace(in.FieldString("channel")); s != "" {
+		if s := strings.TrimSpace(interactionFieldString(in, "channel")); s != "" {
 			if n, err := strconv.ParseInt(s, 10, 64); err == nil && n > 0 {
 				channelID, ok = n, true
 			}
 		}
 	}
 	if !ok || channelID < 1 {
-		embed, comps := b.guiGiveawaysView(in.CommunityID, "❌ Choose a text channel.")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "❌ Choose a text channel.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	roleArg := ""
-	if id, ok := in.FieldID("role"); ok && id > 0 {
+	if id, ok := interactionFieldID(in, "role"); ok && id > 0 {
 		roleArg = int64String(id)
-	} else if s := strings.TrimSpace(in.FieldString("role")); s != "" {
+	} else if s := strings.TrimSpace(interactionFieldString(in, "role")); s != "" {
 		roleArg = s
 	}
-	g, errMsg, err := b.createGiveaway(in.CommunityID, channelID,
-		in.FieldString("prize"), "", in.FieldString("duration"), winners, roleArg,
+	g, errMsg, err := b.createGiveaway(interactionCommunityID(in), channelID,
+		interactionFieldString(in, "prize"), "", interactionFieldString(in, "duration"), winners, roleArg,
 		interactionUserID(in), interactionUserName(in))
 	notice := ""
 	switch {
@@ -87,7 +87,7 @@ func (b *Bot) guiHandleGWModalCreate(in *mooted.Interaction) {
 	default:
 		notice = fmt.Sprintf("✅ Started giveaway `#%d` in %s.", g.ID, mentionChannel(g.ChannelID))
 	}
-	embed, comps := b.guiGiveawaysView(in.CommunityID, notice)
+	embed, comps := b.guiGiveawaysView(interactionCommunityID(in), notice)
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -96,17 +96,17 @@ func (b *Bot) guiHandleGWPick(in *mooted.Interaction) {
 		return
 	}
 	if len(in.Values) == 0 {
-		embed, comps := b.guiGiveawaysView(in.CommunityID, "")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	id, ok := parseGiveawayID(in.Values[0])
+	id, ok := parseGiveawayID(interactionValue(in, 0))
 	if !ok {
-		embed, comps := b.guiGiveawaysView(in.CommunityID, "❌ That giveaway is not valid.")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "❌ That giveaway is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	embed, comps := b.guiGiveawayView(in.CommunityID, id, "")
+	embed, comps := b.guiGiveawayView(interactionCommunityID(in), id, "")
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -116,11 +116,11 @@ func (b *Bot) guiHandleGWEnd(in *mooted.Interaction, idStr string) {
 	}
 	id, ok := parseGiveawayID(idStr)
 	if !ok {
-		embed, comps := b.guiGiveawaysView(in.CommunityID, "❌ That giveaway is not valid.")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "❌ That giveaway is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	g, winners, errMsg, warning, err := b.endGiveawayByID(in.CommunityID, id)
+	g, winners, errMsg, warning, err := b.endGiveawayByID(interactionCommunityID(in), id)
 	notice := ""
 	switch {
 	case err != nil:
@@ -137,11 +137,11 @@ func (b *Bot) guiHandleGWEnd(in *mooted.Interaction, idStr string) {
 		notice += "\n" + warning
 	}
 	if g == nil {
-		embed, comps := b.guiGiveawaysView(in.CommunityID, notice)
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), notice)
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	embed, comps := b.guiGiveawayView(in.CommunityID, id, notice)
+	embed, comps := b.guiGiveawayView(interactionCommunityID(in), id, notice)
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -151,11 +151,11 @@ func (b *Bot) guiHandleGWReroll(in *mooted.Interaction, idStr string) {
 	}
 	id, ok := parseGiveawayID(idStr)
 	if !ok {
-		embed, comps := b.guiGiveawaysView(in.CommunityID, "❌ That giveaway is not valid.")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "❌ That giveaway is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	g, newWinners, errMsg, warning, err := b.rerollGiveaway(in.CommunityID, id, 1)
+	g, newWinners, errMsg, warning, err := b.rerollGiveaway(interactionCommunityID(in), id, 1)
 	notice := ""
 	switch {
 	case err != nil:
@@ -170,11 +170,11 @@ func (b *Bot) guiHandleGWReroll(in *mooted.Interaction, idStr string) {
 		notice += "\n" + warning
 	}
 	if g == nil {
-		embed, comps := b.guiGiveawaysView(in.CommunityID, notice)
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), notice)
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	embed, comps := b.guiGiveawayView(in.CommunityID, id, notice)
+	embed, comps := b.guiGiveawayView(interactionCommunityID(in), id, notice)
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -187,7 +187,7 @@ func (b *Bot) guiHandleGWDelete(in *mooted.Interaction, idStr string) {
 	if !ok {
 		notice = "❌ That giveaway is not valid."
 	} else {
-		warning, errMsg, err := b.deleteGiveawayByID(in.CommunityID, id)
+		warning, errMsg, err := b.deleteGiveawayByID(interactionCommunityID(in), id)
 		switch {
 		case err != nil:
 			b.log.Warn("gui: delete giveaway", "err", err)
@@ -201,7 +201,7 @@ func (b *Bot) guiHandleGWDelete(in *mooted.Interaction, idStr string) {
 			}
 		}
 	}
-	embed, comps := b.guiGiveawaysView(in.CommunityID, notice)
+	embed, comps := b.guiGiveawaysView(interactionCommunityID(in), notice)
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -213,7 +213,7 @@ func (b *Bot) guiGiveawaysView(communityID int64, notice string) (mooted.Embed, 
 	if err != nil {
 		b.log.Warn("gui: list giveaways", "err", err)
 	}
-	embed := mooted.Embed{Title: "Giveaways", Color: guiEmbedColor}
+	embed := mooted.Embed{Title: "Giveaways", Color: mooted.Ptr(guiEmbedColor)}
 	desc := "Pick a giveaway to view, end, reroll or delete it. Use **Start giveaway** to post a new one."
 	if notice != "" {
 		desc = notice + "\n" + desc
@@ -292,7 +292,7 @@ func (b *Bot) guiGiveawayView(communityID, id int64, notice string) (mooted.Embe
 	names := b.guiRoleNames(communityID)
 	embed := mooted.Embed{
 		Title:  fmt.Sprintf("Giveaway #%d: %s", g.ID, truncate(g.Prize, 180)),
-		Color:  guiEmbedColor,
+		Color:  mooted.Ptr(guiEmbedColor),
 		Footer: &mooted.EmbedFooter{Text: "Only you can see this panel."},
 	}
 	var sb strings.Builder
@@ -328,7 +328,7 @@ func (b *Bot) guiGiveawayView(communityID, id int64, notice string) (mooted.Embe
 	}
 	embed.Description = truncate(sb.String(), 4096)
 
-	buttons := make([]mooted.ComponentChild, 0, 3)
+	buttons := make([]mooted.Component, 0, 3)
 	if g.EndedAt == 0 {
 		buttons = append(buttons, guiButton("End now", 4, fmt.Sprintf("%sgwend:%d", guiPrefix, g.ID)))
 	} else {

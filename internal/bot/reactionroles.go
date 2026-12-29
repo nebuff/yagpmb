@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/store"
 )
 
@@ -252,7 +252,7 @@ func (b *Bot) checkAssignableRole(communityID int64, role *mooted.Role) error {
 	if strings.EqualFold(role.Name, "@everyone") {
 		return errors.New("cannot assign the @everyone role")
 	}
-	if c, err := b.cache.Community(communityID); err == nil && c != nil && c.EveryoneRoleID == role.ID {
+	if c, err := b.cache.Community(b.ctx(), communityID); err == nil && c != nil && c.EveryoneRoleID == role.ID {
 		return errors.New("cannot assign the @everyone role")
 	}
 	return nil
@@ -260,7 +260,7 @@ func (b *Bot) checkAssignableRole(communityID int64, role *mooted.Role) error {
 
 func (b *Bot) roleNamesMap(communityID int64) map[int64]string {
 	names := map[int64]string{}
-	roles, err := b.cache.Roles(communityID)
+	roles, err := b.cache.Roles(b.ctx(), communityID)
 	if err != nil {
 		b.log.Debug("could not load roles", "community_id", communityID, "err", err)
 		return names
@@ -301,7 +301,7 @@ func (b *Bot) reactionRoleEmbed(group *store.ReactionRoleGroup, opts []store.Rea
 	return mooted.Embed{
 		Title:       truncate(title, 256),
 		Description: truncate(desc, 4096),
-		Color:       guiEmbedColor,
+		Color:       mooted.Ptr(guiEmbedColor),
 		Footer:      &mooted.EmbedFooter{Text: "Role menu: " + truncate(group.Name, 100)},
 	}
 }
@@ -314,8 +314,8 @@ func (b *Bot) syncReactionRoleMessage(group *store.ReactionRoleGroup) (string, e
 		return "", err
 	}
 	embed := b.reactionRoleEmbed(group, opts, b.roleNamesMap(group.CommunityID))
-	_, err = b.api.EditMessage(group.ChannelID, group.MessageID, mooted.SendMessage{
-		Embeds:          []mooted.Embed{embed},
+	_, err = b.api.EditMessage(b.ctx(), group.ChannelID, group.MessageID, mooted.EditMessageOptions{
+		Embeds:          mooted.Some([]mooted.Embed{embed}),
 		AllowedMentions: mooted.NoMentions(),
 	})
 	if err != nil {
@@ -372,7 +372,7 @@ func (b *Bot) createReactionRoleMenu(communityID int64, name, channelArg, title,
 		CreatedAt:   nowUnix(),
 	}
 	embed := b.reactionRoleEmbed(group, nil, nil)
-	msg, err := b.api.SendMessage(ch.ID, mooted.SendMessage{
+	msg, err := b.api.SendMessage(b.ctx(), ch.ID, mooted.MessageOptions{
 		Embeds:          []mooted.Embed{embed},
 		AllowedMentions: mooted.NoMentions(),
 	})
@@ -385,7 +385,7 @@ func (b *Bot) createReactionRoleMenu(communityID int64, name, channelArg, title,
 	}
 	group.MessageID = msg.ID
 	if err := b.db.CreateReactionRoleGroup(group); err != nil {
-		if derr := b.api.DeleteMessage(ch.ID, msg.ID); derr != nil && !isNotFound(derr) {
+		if derr := b.api.DeleteMessage(b.ctx(), ch.ID, msg.ID); derr != nil && !isNotFound(derr) {
 			b.log.Debug("could not delete orphaned role menu message", "err", derr)
 		}
 		return nil, "", err
@@ -437,7 +437,7 @@ func (b *Bot) addReactionRoleOptionToGroup(communityID int64, groupName, emojiAr
 		return nil, "", "", err
 	}
 	var warnings []string
-	if err := b.api.AddReaction(group.ChannelID, group.MessageID, emoji); err != nil {
+	if err := b.api.AddReaction(b.ctx(), group.ChannelID, group.MessageID, emoji); err != nil {
 		b.log.Warn("could not add reaction to role menu", "community_id", communityID, "group", group.Name, "emoji", emoji, "err", err)
 		warnings = append(warnings, "⚠ Could not add the bot reaction (check the Add reactions permission): "+truncate(apiErrorText(err), 200))
 	}
@@ -487,7 +487,7 @@ func (b *Bot) removeReactionRoleOption(group *store.ReactionRoleGroup, opt *stor
 	if !removed {
 		return "", "❌ That option no longer exists.", nil
 	}
-	if err := b.api.RemoveOwnReaction(group.ChannelID, group.MessageID, opt.Emoji); err != nil && !isNotFound(err) {
+	if err := b.api.RemoveOwnReaction(b.ctx(), group.ChannelID, group.MessageID, opt.Emoji); err != nil && !isNotFound(err) {
 		b.log.Debug("could not remove role menu reaction", "community_id", group.CommunityID, "emoji", opt.Emoji, "err", err)
 	}
 	notice, err := b.syncReactionRoleMessage(group)
@@ -514,7 +514,7 @@ func (b *Bot) deleteReactionRoleGroupByID(communityID, groupID int64) (string, s
 	if !removed {
 		return "", "❌ That role menu no longer exists.", nil
 	}
-	if err := b.api.DeleteMessage(group.ChannelID, group.MessageID); err != nil && !isNotFound(err) {
+	if err := b.api.DeleteMessage(b.ctx(), group.ChannelID, group.MessageID); err != nil && !isNotFound(err) {
 		b.log.Debug("could not delete role menu message", "community_id", communityID, "message_id", group.MessageID, "err", err)
 		return "⚠ Deleted the menu, but could not delete its message: " + truncate(apiErrorText(err), 200), "", nil
 	}
@@ -536,7 +536,7 @@ func (b *Bot) handleReactionEvent(ev mooted.Event, add bool) {
 	if b.me != nil && data.UserID == b.me.ID {
 		return
 	}
-	if data.User != nil && (data.User.IsBot() || (b.me != nil && data.User.ID == b.me.ID)) {
+	if data.User.ID != 0 && (data.User.IsBot() || (b.me != nil && data.User.ID == b.me.ID)) {
 		return
 	}
 	group, err := b.db.GetReactionRoleGroupByMessage(data.CommunityID, data.MessageID)
@@ -584,7 +584,7 @@ func reactionRoleHasID(ids []int64, want int64) bool {
 func (b *Bot) giveReactionRole(group *store.ReactionRoleGroup, opts []store.ReactionRoleOption, opt *store.ReactionRoleOption, userID int64) {
 	if group.Exclusive {
 		// Take the roles of the other options first so the member ends with only the new role.
-		member, err := b.api.GetMember(group.CommunityID, int64String(userID))
+		member, err := b.api.GetMember(b.ctx(), group.CommunityID, int64String(userID))
 		if err != nil {
 			b.log.Debug("could not read member for exclusive reaction role", "community_id", group.CommunityID, "user_id", userID, "err", err)
 		} else if member != nil {
@@ -596,20 +596,20 @@ func (b *Bot) giveReactionRole(group *store.ReactionRoleGroup, opts []store.Reac
 				if !reactionRoleHasID(member.RoleIDs, other.RoleID) {
 					continue
 				}
-				if err := b.api.RemoveMemberRole(group.CommunityID, userID, other.RoleID); err != nil {
+				if err := b.api.RemoveMemberRole(b.ctx(), group.CommunityID, userID, other.RoleID); err != nil {
 					if !isNotFound(err) {
 						b.log.Warn("could not remove other reaction role", "community_id", group.CommunityID, "user_id", userID, "role_id", other.RoleID, "err", err)
 					}
 					continue
 				}
 				b.cache.InvalidateMember(group.CommunityID, userID)
-				if err := b.api.RemoveUserReaction(group.ChannelID, group.MessageID, other.Emoji, userID); err != nil {
+				if err := b.api.RemoveUserReaction(b.ctx(), group.ChannelID, group.MessageID, userID, other.Emoji); err != nil {
 					b.log.Debug("could not remove other reaction", "community_id", group.CommunityID, "user_id", userID, "emoji", other.Emoji, "err", err)
 				}
 			}
 		}
 	}
-	if err := b.api.AddMemberRole(group.CommunityID, userID, opt.RoleID); err != nil {
+	if err := b.api.AddMemberRole(b.ctx(), group.CommunityID, userID, opt.RoleID); err != nil {
 		b.log.Warn("could not give reaction role", "community_id", group.CommunityID, "user_id", userID, "role_id", opt.RoleID, "err", err)
 		return
 	}
@@ -618,7 +618,7 @@ func (b *Bot) giveReactionRole(group *store.ReactionRoleGroup, opts []store.Reac
 }
 
 func (b *Bot) takeReactionRole(group *store.ReactionRoleGroup, opt *store.ReactionRoleOption, userID int64) {
-	if err := b.api.RemoveMemberRole(group.CommunityID, userID, opt.RoleID); err != nil {
+	if err := b.api.RemoveMemberRole(b.ctx(), group.CommunityID, userID, opt.RoleID); err != nil {
 		if isNotFound(err) {
 			b.log.Debug("reaction role not found when taking it away", "community_id", group.CommunityID, "user_id", userID, "role_id", opt.RoleID)
 			return

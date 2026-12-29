@@ -6,7 +6,7 @@ import (
 	"runtime/debug"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 // timedBanLoop lifts timed bans when they expire. Mooted bans have no duration,
@@ -38,7 +38,7 @@ func (b *Bot) processDueBans() {
 		return
 	}
 	for _, tb := range due {
-		if err := b.api.UnbanMember(tb.CommunityID, tb.UserID); err != nil {
+		if err := b.api.UnbanMember(b.ctx(), tb.CommunityID, tb.UserID); err != nil {
 			var ae *mooted.APIError
 			if errors.As(err, &ae) && ae.IsNotFound() {
 				// The ban is already gone (lifted by hand or by another moderator).

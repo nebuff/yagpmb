@@ -1,13 +1,12 @@
 package bot
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 // This file registers the Mooted slash commands (/ban, /help, ...) and turns
@@ -28,26 +27,26 @@ func req(o mooted.CommandOption) mooted.CommandOption {
 }
 
 func limit(o mooted.CommandOption, min, max int) mooted.CommandOption {
-	o.MinValue = intLimit(min)
-	o.MaxValue = intLimit(max)
+	o.MinValue = mooted.Ptr(float64(min))
+	o.MaxValue = mooted.Ptr(float64(max))
 	return o
 }
 
-func choices(o mooted.CommandOption, cs ...mooted.CommandChoice) mooted.CommandOption {
+func choices(o mooted.CommandOption, cs ...mooted.Choice) mooted.CommandOption {
 	o.Choices = cs
 	return o
 }
 
-func ch(name string, value any) mooted.CommandChoice {
-	return mooted.CommandChoice{Name: name, Value: value}
+func ch(name string, value any) mooted.Choice {
+	return mooted.Choice{Name: name, Value: value}
 }
 
 func sub(name, description string, options ...mooted.CommandOption) mooted.CommandOption {
 	return mooted.CommandOption{Name: name, Description: description, Type: "subcommand", Options: options}
 }
 
-func appCmd(name, description, permission string, options ...mooted.CommandOption) mooted.ApplicationCommand {
-	return mooted.ApplicationCommand{
+func appCmd(name, description, permission string, options ...mooted.CommandOption) mooted.Command {
+	return mooted.Command{
 		Name:        name,
 		Description: description,
 		Permission:  permission,
@@ -57,8 +56,8 @@ func appCmd(name, description, permission string, options ...mooted.CommandOptio
 }
 
 // slashCommands is the full slash command list. Each name matches a text command.
-func slashCommands() []mooted.ApplicationCommand {
-	return []mooted.ApplicationCommand{
+func slashCommands() []mooted.Command {
+	return []mooted.Command{
 		appCmd("help", "List all commands or show help for one command.", "",
 			opt("command", "Command name to show help for", "string"),
 		),
@@ -235,15 +234,12 @@ func slashCommands() []mooted.ApplicationCommand {
 // ---------------------------------------------------------------------------
 // Reading interaction options
 
-func lookupOption(opts map[string]json.RawMessage, name string) (json.RawMessage, bool) {
+func lookupOption(opts map[string]any, name string) (any, bool) {
 	if opts == nil {
 		return nil, false
 	}
 	raw, ok := opts[name]
-	if !ok {
-		return nil, false
-	}
-	if t := strings.TrimSpace(string(raw)); t == "" || t == "null" {
+	if !ok || raw == nil {
 		return nil, false
 	}
 	return raw, true
@@ -251,7 +247,7 @@ func lookupOption(opts map[string]json.RawMessage, name string) (json.RawMessage
 
 // optRaw returns the raw value of one option. As a fallback it also looks inside
 // a nested object named after the subcommand.
-func optRaw(in *mooted.Interaction, name string) (json.RawMessage, bool) {
+func optRaw(in *mooted.Interaction, name string) (any, bool) {
 	if in == nil {
 		return nil, false
 	}
@@ -260,8 +256,7 @@ func optRaw(in *mooted.Interaction, name string) (json.RawMessage, bool) {
 	}
 	if sub := interactionSubcommand(in); sub != "" {
 		if raw, ok := lookupOption(in.Options, sub); ok {
-			var nested map[string]json.RawMessage
-			if json.Unmarshal(raw, &nested) == nil {
+			if nested, ok := raw.(map[string]any); ok {
 				return lookupOption(nested, name)
 			}
 		}
@@ -269,28 +264,12 @@ func optRaw(in *mooted.Interaction, name string) (json.RawMessage, bool) {
 	return nil, false
 }
 
-// rawText turns a JSON string, number or boolean into text.
-func rawText(raw json.RawMessage) (string, bool) {
-	t := strings.TrimSpace(string(raw))
-	if t == "" || t == "null" {
-		return "", false
-	}
-	if t[0] == '"' {
-		var s string
-		if err := json.Unmarshal(raw, &s); err != nil {
-			return "", false
-		}
-		return s, true
-	}
-	return t, true
-}
-
 func optString(in *mooted.Interaction, name string) string {
 	raw, ok := optRaw(in, name)
 	if !ok {
 		return ""
 	}
-	s, _ := rawText(raw)
+	s, _ := valueText(raw)
 	return s
 }
 
@@ -299,7 +278,7 @@ func optInt(in *mooted.Interaction, name string) (int, bool) {
 	if !ok {
 		return 0, false
 	}
-	s, ok := rawText(raw)
+	s, ok := valueText(raw)
 	if !ok {
 		return 0, false
 	}
@@ -318,7 +297,7 @@ func optBool(in *mooted.Interaction, name string) bool {
 	if !ok {
 		return false
 	}
-	s, ok := rawText(raw)
+	s, ok := valueText(raw)
 	if !ok {
 		return false
 	}
@@ -336,7 +315,7 @@ func optMention(in *mooted.Interaction, name, open string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	v, ok := rawText(raw)
+	v, ok := valueText(raw)
 	if !ok {
 		return "", false
 	}
@@ -796,15 +775,16 @@ var slashBuilders = map[string]slashArgsBuilder{
 
 func (b *Bot) handleInteraction(ev mooted.Event) {
 	var in mooted.Interaction
-	if err := json.Unmarshal(ev.Data, &in); err != nil {
+	if err := ev.Decode(&in); err != nil {
 		b.log.Debug("could not decode INTERACTION_CREATE", "err", err)
 		return
 	}
 	if in.ID == "" {
 		return
 	}
-	if bool(in.DM) || in.CommunityID == 0 || in.ChannelID == 0 {
-		b.log.Debug("ignoring interaction outside a community channel", "interaction_id", string(in.ID))
+	communityID := interactionCommunityID(&in)
+	if in.DM || communityID == 0 || in.ChannelID == 0 {
+		b.log.Debug("ignoring interaction outside a community channel", "interaction_id", in.ID)
 		return
 	}
 	author := in.User
@@ -839,7 +819,7 @@ func (b *Bot) handleInteraction(ev mooted.Event) {
 	}
 
 	c := &CmdCtx{
-		CommunityID: in.CommunityID,
+		CommunityID: communityID,
 		ChannelID:   in.ChannelID,
 		Author:      author,
 		Args:        args,
@@ -870,21 +850,21 @@ func (b *Bot) respondInteraction(in *mooted.Interaction, text string) {
 	if in == nil || in.ID == "" {
 		return
 	}
-	err := b.api.RespondInteraction(string(in.ID), mooted.InteractionResponse{
+	_, err := b.api.RespondToInteraction(b.ctx(), in.ID, mooted.InteractionResponse{
 		Type:            "reply",
 		Ephemeral:       true,
 		Content:         truncate(text, 4000),
 		AllowedMentions: mooted.NoMentions(),
 	})
 	if err != nil {
-		b.log.Warn("could not answer interaction", "interaction_id", string(in.ID), "err", err)
+		b.log.Warn("could not answer interaction", "interaction_id", in.ID, "err", err)
 	}
 }
 
 // ---------------------------------------------------------------------------
 // Slash help
 
-func slashDef(name string) *mooted.ApplicationCommand {
+func slashDef(name string) *mooted.Command {
 	defs := slashCommands()
 	for i := range defs {
 		if defs[i].Name == name {
@@ -902,7 +882,7 @@ func optionUsage(o mooted.CommandOption) string {
 }
 
 // slashUsage builds a short usage line like "/ban <user> [duration] [reason]".
-func slashUsage(def *mooted.ApplicationCommand) string {
+func slashUsage(def *mooted.Command) string {
 	if def == nil {
 		return ""
 	}
@@ -954,7 +934,7 @@ func slashSubUsage(cmdName, subName string) string {
 
 func (b *Bot) slashFullHelp() string {
 	defs := slashCommands()
-	byName := make(map[string]mooted.ApplicationCommand, len(defs))
+	byName := make(map[string]mooted.Command, len(defs))
 	for _, d := range defs {
 		byName[d.Name] = d
 	}

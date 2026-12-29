@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/store"
 )
 
@@ -324,7 +324,7 @@ func (b *Bot) checkGiveawayRole(communityID int64, role *mooted.Role) error {
 	if strings.EqualFold(role.Name, "@everyone") {
 		return errors.New("cannot require the @everyone role")
 	}
-	if c, err := b.cache.Community(communityID); err == nil && c != nil && c.EveryoneRoleID == role.ID {
+	if c, err := b.cache.Community(b.ctx(), communityID); err == nil && c != nil && c.EveryoneRoleID == role.ID {
 		return errors.New("cannot require the @everyone role")
 	}
 	return nil
@@ -389,7 +389,7 @@ func (b *Bot) createGiveaway(communityID, channelID int64, prize, description, d
 	}
 
 	embed := b.giveawayEmbed(g, 0, b.roleNamesMap(communityID))
-	msg, err := b.send(ch.ID, mooted.SendMessage{
+	msg, err := b.send(ch.ID, mooted.MessageOptions{
 		Embeds:     []mooted.Embed{embed},
 		Components: giveawayMessageComponents(g),
 	})
@@ -404,7 +404,7 @@ func (b *Bot) createGiveaway(communityID, channelID int64, prize, description, d
 	}
 	g.MessageID = msg.ID
 	if err := b.db.SetGiveawayMessage(communityID, g.ID, msg.ID); err != nil {
-		if derr := b.api.DeleteMessage(ch.ID, msg.ID); derr != nil && !isNotFound(derr) {
+		if derr := b.api.DeleteMessage(b.ctx(), ch.ID, msg.ID); derr != nil && !isNotFound(derr) {
 			b.log.Debug("could not delete orphaned giveaway message", "err", derr)
 		}
 		_, _ = b.db.DeleteGiveaway(communityID, g.ID)
@@ -441,7 +441,7 @@ func (b *Bot) giveawayEmbed(g *store.Giveaway, entries int, roleNames map[int64]
 	embed := mooted.Embed{
 		Title:       "🎉 " + truncate(g.Prize, 250),
 		Description: truncate(desc, 4096),
-		Color:       color,
+		Color:       mooted.Ptr(color),
 		Fields: []mooted.EmbedField{
 			{Name: "Status", Value: status, Inline: true},
 			{Name: "Entries", Value: strconv.Itoa(entries), Inline: true},
@@ -475,7 +475,7 @@ func (b *Bot) giveawayEmbed(g *store.Giveaway, entries int, roleNames map[int64]
 }
 
 func giveawayMessageComponents(g *store.Giveaway) []mooted.Component {
-	btn := mooted.ComponentChild{
+	btn := mooted.Component{
 		Type:     2,
 		Style:    3,
 		Label:    "Enter giveaway",
@@ -486,7 +486,7 @@ func giveawayMessageComponents(g *store.Giveaway) []mooted.Component {
 		btn.Label = "Giveaway ended"
 		btn.Disabled = true
 	}
-	return []mooted.Component{{Type: 1, Components: []mooted.ComponentChild{btn}}}
+	return []mooted.Component{{Type: 1, Components: []mooted.Component{btn}}}
 }
 
 // syncGiveawayMessage edits the giveaway message to match the saved state.
@@ -496,9 +496,9 @@ func (b *Bot) syncGiveawayMessage(g *store.Giveaway) (string, error) {
 		return "", err
 	}
 	embed := b.giveawayEmbed(g, count, b.roleNamesMap(g.CommunityID))
-	_, err = b.api.EditMessage(g.ChannelID, g.MessageID, mooted.SendMessage{
-		Embeds:          []mooted.Embed{embed},
-		Components:      giveawayMessageComponents(g),
+	_, err = b.api.EditMessage(b.ctx(), g.ChannelID, g.MessageID, mooted.EditMessageOptions{
+		Embeds:          mooted.Some([]mooted.Embed{embed}),
+		Components:      mooted.Some(giveawayMessageComponents(g)),
 		AllowedMentions: mooted.NoMentions(),
 	})
 	if err != nil {
@@ -544,7 +544,7 @@ func (b *Bot) sendGiveawayAnnouncement(g *store.Giveaway, winners []int64, rerol
 	default:
 		content = fmt.Sprintf("🎉 Congratulations %s! You won **%s** in giveaway `#%d`!", giveawayWinnerMentions(winners), truncate(g.Prize, 300), g.ID)
 	}
-	msg := mooted.SendMessage{Content: truncate(content, 4000)}
+	msg := mooted.MessageOptions{Content: truncate(content, 4000)}
 	if len(winners) > 0 {
 		msg.AllowedMentions = &mooted.AllowedMentions{Parse: []string{}, Users: winners}
 	}
@@ -680,7 +680,7 @@ func (b *Bot) deleteGiveawayByID(communityID, id int64) (string, string, error) 
 		return "", fmt.Sprintf("❌ Giveaway `#%d` no longer exists.", id), nil
 	}
 	if g.MessageID != 0 {
-		if err := b.api.DeleteMessage(g.ChannelID, g.MessageID); err != nil && !isNotFound(err) {
+		if err := b.api.DeleteMessage(b.ctx(), g.ChannelID, g.MessageID); err != nil && !isNotFound(err) {
 			b.log.Warn("could not delete giveaway message", "community_id", communityID, "giveaway_id", id, "message_id", g.MessageID, "err", err)
 			return "⚠ Deleted the giveaway, but could not delete its message: " + truncate(apiErrorText(err), 200), "", nil
 		}
@@ -780,7 +780,7 @@ func (b *Bot) interactionHasRole(in *mooted.Interaction, communityID, userID, ro
 			}
 		}
 	}
-	m, err := b.cache.Member(communityID, userID)
+	m, err := b.cache.Member(b.ctx(), communityID, userID)
 	if err != nil {
 		return false, err
 	}
@@ -801,13 +801,13 @@ func (b *Bot) handleGiveawayEnter(in *mooted.Interaction, idStr string) {
 		b.respondInteraction(in, "❌ That giveaway is not valid.")
 		return
 	}
-	g, err := b.db.GetGiveaway(in.CommunityID, id)
+	g, err := b.db.GetGiveaway(interactionCommunityID(in), id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			b.respondInteraction(in, "❌ That giveaway no longer exists.")
 			return
 		}
-		b.log.Warn("could not load giveaway for entry", "community_id", in.CommunityID, "giveaway_id", id, "err", err)
+		b.log.Warn("could not load giveaway for entry", "community_id", interactionCommunityID(in), "giveaway_id", id, "err", err)
 		b.respondInteraction(in, "❌ Could not load the giveaway. Try again later.")
 		return
 	}

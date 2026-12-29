@@ -2,7 +2,10 @@ module yagpmb
 
 go 1.26.0
 
-require modernc.org/sqlite v1.64.0
+require (
+	github.com/nebuff/mooted-go v0.0.0-20261229140544-89efa3c81d24
+	modernc.org/sqlite v1.64.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect

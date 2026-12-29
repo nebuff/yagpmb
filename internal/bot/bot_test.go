@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/config"
-	"yagpmb/internal/mooted"
 	"yagpmb/internal/store"
 )
 
@@ -216,7 +216,7 @@ func (f *fakeMooted) serveChannel(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 2 {
 		switch r.Method {
 		case http.MethodPost:
-			var body mooted.SendMessage
+			var body mooted.MessageOptions
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			id := f.nextMessageID()
 			writeJSON(w, 201, map[string]any{"id": id, "channelId": cid, "content": body.Content, "embeds": body.Embeds})
@@ -284,7 +284,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		logOut = os.Stderr
 	}
 	logger := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	api := mooted.NewClient(f.srv.URL+"/api/v1", "test-token", logger)
+	api := mooted.New("test-token", mooted.WithBaseURL(f.srv.URL+"/api/v1"))
 	b := New(cfg, api, db, logger)
 	b.me = &mooted.User{ID: 999, Username: "yagpmb#0001", DisplayName: "YAGPMB", Bot: true}
 	return &testEnv{t: t, b: b, f: f, db: db, nextMsg: 1000}
@@ -311,9 +311,9 @@ func (e *testEnv) sendMessage(channelID, authorID int64, username, content strin
 	return id
 }
 
-func decodeSend(t *testing.T, c recordedCall) mooted.SendMessage {
+func decodeSend(t *testing.T, c recordedCall) mooted.MessageOptions {
 	t.Helper()
-	var msg mooted.SendMessage
+	var msg mooted.MessageOptions
 	if err := json.Unmarshal([]byte(c.Body), &msg); err != nil {
 		t.Fatalf("decode send body: %v (body %s)", err, c.Body)
 	}
@@ -326,7 +326,7 @@ func sendText(t *testing.T, c recordedCall) string {
 }
 
 func embedText(c recordedCall) string {
-	var msg mooted.SendMessage
+	var msg mooted.MessageOptions
 	if err := json.Unmarshal([]byte(c.Body), &msg); err != nil {
 		return ""
 	}
@@ -498,7 +498,7 @@ func TestMuteUnmuteKick(t *testing.T) {
 	}
 	body := decodeMap(t, patches[0])
 	untilStr, _ := body["timeoutUntil"].(string)
-	until, err := time.Parse("2006-01-02T15:04:05.000Z", untilStr)
+	until, err := time.Parse(time.RFC3339Nano, untilStr)
 	if err != nil {
 		t.Fatalf("timeoutUntil %q: %v", untilStr, err)
 	}
@@ -641,7 +641,7 @@ func TestAutomodWordRule(t *testing.T) {
 		t.Errorf("automod mute reason = %v", body["reason"])
 	}
 	untilStr, _ := body["timeoutUntil"].(string)
-	until, err := time.Parse("2006-01-02T15:04:05.000Z", untilStr)
+	until, err := time.Parse(time.RFC3339Nano, untilStr)
 	if err != nil {
 		t.Fatalf("timeoutUntil %q: %v", untilStr, err)
 	}
@@ -985,7 +985,7 @@ func TestRunPollsGatewayAndStopsOnCancel(t *testing.T) {
 		t.Fatalf("slash command registrations = %d, want 1", len(regs))
 	}
 	var regBody struct {
-		Commands []mooted.ApplicationCommand `json:"commands"`
+		Commands []mooted.Command `json:"commands"`
 	}
 	if err := json.Unmarshal([]byte(regs[0].Body), &regBody); err != nil {
 		t.Fatalf("decode command registration: %v", err)

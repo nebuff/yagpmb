@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 func (b *Bot) registerAutorole() {
@@ -36,7 +36,7 @@ func (b *Bot) assignAutoroles(communityID, userID int64, currentRoles []int64) {
 		if have[roleID] {
 			continue
 		}
-		if err := b.api.AddMemberRole(communityID, userID, roleID); err != nil {
+		if err := b.api.AddMemberRole(b.ctx(), communityID, userID, roleID); err != nil {
 			b.log.Warn("could not give autorole", "community_id", communityID, "user_id", userID, "role_id", roleID, "err", err)
 			continue
 		}
@@ -48,7 +48,7 @@ func (b *Bot) resolveRole(communityID int64, args []string) (*mooted.Role, error
 	if len(args) == 0 {
 		return nil, errors.New("give a role mention, role ID or role name")
 	}
-	roles, err := b.cache.Roles(communityID)
+	roles, err := b.cache.Roles(b.ctx(), communityID)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func (b *Bot) checkAutoroleAllowed(communityID int64, role *mooted.Role) error {
 	if strings.EqualFold(role.Name, "@everyone") {
 		return errors.New("cannot use @everyone as an autorole")
 	}
-	if c, err := b.cache.Community(communityID); err == nil && c.EveryoneRoleID == role.ID {
+	if c, err := b.cache.Community(b.ctx(), communityID); err == nil && c.EveryoneRoleID == role.ID {
 		return errors.New("cannot use @everyone as an autorole")
 	}
 	return nil
@@ -151,7 +151,7 @@ func (b *Bot) listAutoroles(c *CmdCtx) error {
 		b.reply(c, "No autoroles configured. Add one with `/autorole add role:<role>`.")
 		return nil
 	}
-	roles, _ := b.cache.Roles(c.CommunityID)
+	roles, _ := b.cache.Roles(b.ctx(), c.CommunityID)
 	names := make(map[int64]string, len(roles))
 	for _, r := range roles {
 		names[r.ID] = r.Name

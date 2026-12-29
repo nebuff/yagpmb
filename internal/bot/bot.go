@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/config"
-	"yagpmb/internal/mooted"
 	"yagpmb/internal/store"
 )
 
@@ -26,6 +26,7 @@ type Bot struct {
 	db  *store.Store
 	log *slog.Logger
 
+	runCtx       context.Context
 	me           *mooted.User
 	started      time.Time
 	cursor       int64
@@ -67,7 +68,8 @@ func New(cfg *config.Config, api *mooted.Client, db *store.Store, log *slog.Logg
 
 // Run logs in, resumes the gateway cursor and polls events until ctx is canceled.
 func (b *Bot) Run(ctx context.Context) error {
-	me, err := b.api.GetMe()
+	b.runCtx = ctx
+	me, err := b.api.GetCurrentBot(b.ctx())
 	if err != nil {
 		return fmt.Errorf("check bot token with GET /users/@me: %w", err)
 	}
@@ -75,13 +77,13 @@ func (b *Bot) Run(ctx context.Context) error {
 	b.log.Info("connected to Mooted", "bot", me.Name(), "bot_id", me.ID, "username", me.Username)
 
 	slashCmds := slashCommands()
-	if err := b.api.ReplaceCommands(slashCmds); err != nil {
+	if _, err := b.api.ReplaceCommands(b.ctx(), slashCmds); err != nil {
 		b.log.Warn("could not register slash commands", "err", err)
 	} else {
 		b.log.Info("slash commands registered", "count", len(slashCmds))
 	}
 
-	if communities, err := b.api.GetCommunities(); err != nil {
+	if communities, err := b.api.ListCommunities(b.ctx()); err != nil {
 		b.log.Warn("could not list installed communities", "err", err)
 	} else {
 		names := make([]string, 0, len(communities))
@@ -91,8 +93,9 @@ func (b *Bot) Run(ctx context.Context) error {
 		b.log.Info("installed communities", "count", len(communities), "communities", strings.Join(names, ", "))
 	}
 
+	gateway := b.api.Gateway()
 	var gw *mooted.GatewayInfo
-	if info, err := b.api.GetGateway(); err != nil {
+	if info, err := gateway.Info(ctx); err != nil {
 		b.log.Warn("could not read gateway information", "err", err)
 	} else {
 		gw = info
@@ -127,7 +130,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	go b.timedBanLoop(schedCtx)
 	go b.giveawayLoop(schedCtx)
 
-	return b.pollLoop(ctx)
+	return b.pollLoop(ctx, gateway)
 }
 
 func (b *Bot) saveCursor() {
@@ -144,24 +147,24 @@ func (b *Bot) setCursor(cursor int64) {
 	b.saveCursor()
 }
 
-func (b *Bot) pollLoop(ctx context.Context) error {
+func (b *Bot) pollLoop(ctx context.Context, gateway *mooted.Gateway) error {
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		resp, err := b.api.PollEvents(ctx, b.cursor)
+		resp, err := gateway.Poll(ctx, b.cursor)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
 			var apiErr *mooted.APIError
 			if errors.As(err, &apiErr) {
-				if apiErr.Code == "GATEWAY_REPLAY_LIMIT" && apiErr.Cursor != nil {
+				if apiErr.Code == mooted.ErrorCodeGatewayReplayLimit && apiErr.Cursor != nil {
 					b.setCursor(*apiErr.Cursor)
 					b.log.Warn("gateway replay limit hit; continuing from the cursor Mooted returned", "cursor", *apiErr.Cursor)
 					continue
 				}
-				if apiErr.Status == 401 {
+				if apiErr.StatusCode == 401 {
 					b.log.Error("gateway rejected the bot token; check MOOTED_BOT_TOKEN", "err", err)
 					if !sleepCtx(ctx, 30*time.Second) {
 						return nil
@@ -242,12 +245,12 @@ func (b *Bot) handleEvent(ev mooted.Event) {
 	case "MEMBER_UPDATE":
 		b.handleMemberUpdate(ev)
 	case "COMMUNITY_CREATE":
-		var data mooted.CommunityEvent
+		var data mooted.CommunityCreateEvent
 		if json.Unmarshal(ev.Data, &data) == nil && data.CommunityID != 0 {
 			b.cache.InvalidateCommunity(data.CommunityID)
 		}
 	case "COMMUNITY_DELETE":
-		var data mooted.CommunityEvent
+		var data mooted.CommunityDeleteEvent
 		if json.Unmarshal(ev.Data, &data) == nil && data.CommunityID != 0 {
 			b.cache.InvalidateCommunity(data.CommunityID)
 			b.cache.InvalidateChannels(data.CommunityID)
@@ -255,12 +258,12 @@ func (b *Bot) handleEvent(ev mooted.Event) {
 			b.log.Info("bot was removed from a community", "community_id", data.CommunityID)
 		}
 	case "CHANNEL_CREATE", "CHANNEL_UPDATE", "CHANNEL_DELETE":
-		var data mooted.IDEvent
+		var data mooted.ChannelEvent
 		if json.Unmarshal(ev.Data, &data) == nil && data.CommunityID != 0 {
 			b.cache.InvalidateChannels(data.CommunityID)
 		}
 	case "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE":
-		var data mooted.IDEvent
+		var data mooted.RoleEvent
 		if json.Unmarshal(ev.Data, &data) == nil && data.CommunityID != 0 {
 			b.cache.InvalidateRoles(data.CommunityID)
 		}
@@ -272,16 +275,16 @@ func (b *Bot) handleEvent(ev mooted.Event) {
 // ---------------------------------------------------------------------------
 // Sending messages
 
-func (b *Bot) send(channelID int64, msg mooted.SendMessage) (*mooted.Message, error) {
+func (b *Bot) send(channelID int64, msg mooted.MessageOptions) (*mooted.Message, error) {
 	if msg.AllowedMentions == nil {
 		msg.AllowedMentions = mooted.NoMentions()
 	}
 	msg.Content = truncate(msg.Content, 4000)
-	return b.api.SendMessage(channelID, msg)
+	return b.api.SendMessage(b.ctx(), channelID, msg)
 }
 
 func (b *Bot) sendEmbed(channelID int64, embed mooted.Embed) error {
-	_, err := b.send(channelID, mooted.SendMessage{Embeds: []mooted.Embed{embed}})
+	_, err := b.send(channelID, mooted.MessageOptions{Embeds: []mooted.Embed{embed}})
 	return err
 }
 
@@ -293,14 +296,14 @@ func (b *Bot) reply(c *CmdCtx, text string) {
 	}
 	if c.interaction != nil {
 		if c.replied {
-			b.log.Debug("skipping second reply to an interaction", "interaction_id", string(c.interaction.ID))
+			b.log.Debug("skipping second reply to an interaction", "interaction_id", c.interaction.ID)
 			return
 		}
 		c.replied = true
 		b.respondInteraction(c.interaction, text)
 		return
 	}
-	if _, err := b.send(c.ChannelID, mooted.SendMessage{Content: text}); err != nil {
+	if _, err := b.send(c.ChannelID, mooted.MessageOptions{Content: text}); err != nil {
 		b.log.Warn("could not send reply", "channel_id", c.ChannelID, "err", err)
 	}
 }
@@ -316,14 +319,14 @@ func (b *Bot) replyEmbed(c *CmdCtx, embed mooted.Embed) {
 			return
 		}
 		c.replied = true
-		err := b.api.RespondInteraction(string(c.interaction.ID), mooted.InteractionResponse{
+		_, err := b.api.RespondToInteraction(b.ctx(), c.interaction.ID, mooted.InteractionResponse{
 			Type:            "reply",
 			Ephemeral:       true,
 			Embeds:          []mooted.Embed{embed},
 			AllowedMentions: mooted.NoMentions(),
 		})
 		if err != nil {
-			b.log.Warn("could not answer interaction", "interaction_id", string(c.interaction.ID), "err", err)
+			b.log.Warn("could not answer interaction", "interaction_id", c.interaction.ID, "err", err)
 		}
 		return
 	}
@@ -342,8 +345,8 @@ func (b *Bot) replyTemp(c *CmdCtx, text string, d time.Duration) {
 			return
 		}
 		c.replied = true
-		id := string(c.interaction.ID)
-		err := b.api.RespondInteraction(id, mooted.InteractionResponse{
+		id := c.interaction.ID
+		_, err := b.api.RespondToInteraction(b.ctx(), id, mooted.InteractionResponse{
 			Type:            "reply",
 			Ephemeral:       true,
 			Content:         truncate(text, 4000),
@@ -355,13 +358,13 @@ func (b *Bot) replyTemp(c *CmdCtx, text string, d time.Duration) {
 		}
 		go func() {
 			time.Sleep(d)
-			if err := b.api.DeleteInteractionResponse(id); err != nil && !isNotFound(err) {
+			if err := b.api.DeleteInteractionResponse(b.ctx(), id); err != nil && !isNotFound(err) {
 				b.log.Debug("could not delete interaction response", "interaction_id", id, "err", err)
 			}
 		}()
 		return
 	}
-	msg, err := b.send(c.ChannelID, mooted.SendMessage{Content: text})
+	msg, err := b.send(c.ChannelID, mooted.MessageOptions{Content: text})
 	if err != nil {
 		b.log.Warn("could not send reply", "channel_id", c.ChannelID, "err", err)
 		return
@@ -371,7 +374,7 @@ func (b *Bot) replyTemp(c *CmdCtx, text string, d time.Duration) {
 	}
 	go func(channelID, messageID int64) {
 		time.Sleep(d)
-		if err := b.api.DeleteMessage(channelID, messageID); err != nil && !isNotFound(err) {
+		if err := b.api.DeleteMessage(b.ctx(), channelID, messageID); err != nil && !isNotFound(err) {
 			b.log.Debug("could not delete temporary reply", "channel_id", channelID, "message_id", messageID, "err", err)
 		}
 	}(c.ChannelID, msg.ID)
@@ -397,9 +400,14 @@ func (b *Bot) hasPermission(communityID, userID int64, perms ...string) (bool, e
 	if len(perms) == 0 {
 		return true, nil
 	}
-	m, err := b.cache.Member(communityID, userID)
+	m, err := b.cache.Member(b.ctx(), communityID, userID)
 	if err != nil {
 		return false, err
 	}
-	return m.HasPermission(perms...), nil
+	for _, p := range perms {
+		if m.HasPermission(p) {
+			return true, nil
+		}
+	}
+	return false, nil
 }

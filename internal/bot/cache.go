@@ -1,11 +1,12 @@
 package bot
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 const (
@@ -45,7 +46,7 @@ func newCache(api *mooted.Client) *Cache {
 }
 
 // Community returns the community, cached for a short time.
-func (c *Cache) Community(id int64) (*mooted.Community, error) {
+func (c *Cache) Community(ctx context.Context, id int64) (*mooted.Community, error) {
 	c.mu.Lock()
 	if e, ok := c.communities[id]; ok && time.Now().Before(e.at) {
 		c.mu.Unlock()
@@ -53,7 +54,7 @@ func (c *Cache) Community(id int64) (*mooted.Community, error) {
 	}
 	c.mu.Unlock()
 
-	v, err := c.api.GetCommunity(id)
+	v, err := c.api.GetCommunity(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +72,7 @@ func (c *Cache) InvalidateCommunity(id int64) {
 }
 
 // Channels returns the visible channels of a community, cached for a short time.
-func (c *Cache) Channels(communityID int64) ([]mooted.Channel, error) {
+func (c *Cache) Channels(ctx context.Context, communityID int64) ([]mooted.Channel, error) {
 	c.mu.Lock()
 	if e, ok := c.channels[communityID]; ok && time.Now().Before(e.at) {
 		c.mu.Unlock()
@@ -79,7 +80,7 @@ func (c *Cache) Channels(communityID int64) ([]mooted.Channel, error) {
 	}
 	c.mu.Unlock()
 
-	v, err := c.api.GetChannels(communityID)
+	v, err := c.api.ListChannels(ctx, communityID)
 	if err != nil {
 		return nil, err
 	}
@@ -90,8 +91,8 @@ func (c *Cache) Channels(communityID int64) ([]mooted.Channel, error) {
 }
 
 // Channel returns one channel from the cached channel list, or nil when unknown.
-func (c *Cache) Channel(communityID, channelID int64) *mooted.Channel {
-	list, err := c.Channels(communityID)
+func (c *Cache) Channel(ctx context.Context, communityID, channelID int64) *mooted.Channel {
+	list, err := c.Channels(ctx, communityID)
 	if err != nil {
 		return nil
 	}
@@ -111,7 +112,7 @@ func (c *Cache) InvalidateChannels(communityID int64) {
 }
 
 // Roles returns the roles of a community, cached for a short time.
-func (c *Cache) Roles(communityID int64) ([]mooted.Role, error) {
+func (c *Cache) Roles(ctx context.Context, communityID int64) ([]mooted.Role, error) {
 	c.mu.Lock()
 	if e, ok := c.roles[communityID]; ok && time.Now().Before(e.at) {
 		c.mu.Unlock()
@@ -119,7 +120,7 @@ func (c *Cache) Roles(communityID int64) ([]mooted.Role, error) {
 	}
 	c.mu.Unlock()
 
-	v, err := c.api.GetRoles(communityID)
+	v, err := c.api.ListRoles(ctx, communityID)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +138,7 @@ func (c *Cache) InvalidateRoles(communityID int64) {
 }
 
 // Member returns a member (with permissions) cached briefly for permission checks.
-func (c *Cache) Member(communityID, userID int64) (*mooted.Member, error) {
+func (c *Cache) Member(ctx context.Context, communityID, userID int64) (*mooted.Member, error) {
 	key := memberKey(communityID, userID)
 	c.mu.Lock()
 	if e, ok := c.members[key]; ok && time.Now().Before(e.at) {
@@ -146,7 +147,7 @@ func (c *Cache) Member(communityID, userID int64) (*mooted.Member, error) {
 	}
 	c.mu.Unlock()
 
-	v, err := c.api.GetMember(communityID, int64String(userID))
+	v, err := c.api.GetMember(ctx, communityID, int64String(userID))
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +165,7 @@ func (c *Cache) InvalidateMember(communityID, userID int64) {
 }
 
 // User returns a user lookup, cached for a short time.
-func (c *Cache) User(userID int64) (*mooted.User, error) {
+func (c *Cache) User(ctx context.Context, userID int64) (*mooted.User, error) {
 	c.mu.Lock()
 	if e, ok := c.users[userID]; ok && time.Now().Before(e.at) {
 		c.mu.Unlock()
@@ -172,7 +173,7 @@ func (c *Cache) User(userID int64) (*mooted.User, error) {
 	}
 	c.mu.Unlock()
 
-	v, err := c.api.GetUser(int64String(userID))
+	v, err := c.api.GetUser(ctx, int64String(userID))
 	if err != nil {
 		return nil, err
 	}

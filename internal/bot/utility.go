@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 // Small utility commands that need no saved settings: ping, userinfo,
@@ -42,7 +42,7 @@ func (b *Bot) registerUtility() {
 
 func (b *Bot) cmdPing(c *CmdCtx) error {
 	start := time.Now()
-	if _, err := b.api.GetMe(); err != nil {
+	if _, err := b.api.GetCurrentBot(b.ctx()); err != nil {
 		b.reply(c, "🏓 Pong! Mooted API did not answer: "+truncate(apiErrorText(err), 200))
 		return nil
 	}
@@ -79,9 +79,9 @@ func (b *Bot) cmdUserinfo(c *CmdCtx) error {
 	}
 	fmt.Fprintf(&sb, "**ID:** %d\n", m.ID)
 	if m.PublicID != "" {
-		fmt.Fprintf(&sb, "**Public ID:** %s\n", string(m.PublicID))
+		fmt.Fprintf(&sb, "**Public ID:** %s\n", m.PublicID)
 	}
-	if bool(m.Owner) {
+	if m.Owner {
 		sb.WriteString("**Community owner:** yes\n")
 	}
 	if m.IsBot() {
@@ -94,11 +94,9 @@ func (b *Bot) cmdUserinfo(c *CmdCtx) error {
 			fmt.Fprintf(&sb, "**Joined:** %s\n", joined)
 		}
 	}
-	if m.TimeoutUntil != nil {
-		if until := strings.TrimSpace(*m.TimeoutUntil); until != "" {
-			if t, ok := parseMootedTime(until); !ok || t.After(time.Now()) {
-				fmt.Fprintf(&sb, "**Timed out until:** %s\n", until)
-			}
+	if until := strings.TrimSpace(m.TimeoutUntil); until != "" {
+		if t, ok := parseMootedTime(until); !ok || t.After(time.Now()) {
+			fmt.Fprintf(&sb, "**Timed out until:** %s\n", until)
 		}
 	}
 	if len(m.RoleIDs) == 0 {
@@ -119,7 +117,7 @@ func (b *Bot) cmdUserinfo(c *CmdCtx) error {
 }
 
 func (b *Bot) cmdServerinfo(c *CmdCtx) error {
-	comm, err := b.cache.Community(c.CommunityID)
+	comm, err := b.cache.Community(b.ctx(), c.CommunityID)
 	if err != nil {
 		b.replyAPIError(c, err)
 		return nil
@@ -139,10 +137,10 @@ func (b *Bot) cmdServerinfo(c *CmdCtx) error {
 			fmt.Fprintf(&sb, "**Created:** %s\n", created)
 		}
 	}
-	if channels, err := b.cache.Channels(c.CommunityID); err == nil {
+	if channels, err := b.cache.Channels(b.ctx(), c.CommunityID); err == nil {
 		fmt.Fprintf(&sb, "**Channels:** %d\n", len(channels))
 	}
-	if roles, err := b.cache.Roles(c.CommunityID); err == nil {
+	if roles, err := b.cache.Roles(b.ctx(), c.CommunityID); err == nil {
 		fmt.Fprintf(&sb, "**Roles:** %d\n", len(roles))
 	}
 	b.reply(c, truncate(sb.String(), 4000))
@@ -169,8 +167,8 @@ func (b *Bot) cmdAvatar(c *CmdCtx) error {
 	}
 	b.replyEmbed(c, mooted.Embed{
 		Title: truncate(name+"'s avatar", 256),
-		Color: guiEmbedColor,
-		Image: &mooted.EmbedMedia{URL: avatarURL},
+		Color: mooted.Ptr(guiEmbedColor),
+		Image: &mooted.EmbedImage{URL: avatarURL},
 	})
 	return nil
 }
@@ -235,7 +233,7 @@ func (b *Bot) cmdRole(c *CmdCtx) error {
 			return nil
 		}
 		if add {
-			if err := b.api.AddMemberRole(c.CommunityID, m.ID, role.ID); err != nil {
+			if err := b.api.AddMemberRole(b.ctx(), c.CommunityID, m.ID, role.ID); err != nil {
 				b.replyAPIError(c, err)
 				return nil
 			}
@@ -243,7 +241,7 @@ func (b *Bot) cmdRole(c *CmdCtx) error {
 			b.reply(c, fmt.Sprintf("✅ Gave %s (%s) to %s.", mentionRole(role.ID), role.Name, mentionUser(m.ID)))
 			return nil
 		}
-		if err := b.api.RemoveMemberRole(c.CommunityID, m.ID, role.ID); err != nil {
+		if err := b.api.RemoveMemberRole(b.ctx(), c.CommunityID, m.ID, role.ID); err != nil {
 			b.replyAPIError(c, err)
 			return nil
 		}

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/store"
 )
 
@@ -55,11 +55,12 @@ func (b *Bot) handleMessageCreate(ev mooted.Event) {
 }
 
 func (b *Bot) handleMessageUpdate(ev mooted.Event) {
-	var msg mooted.Message
-	if err := json.Unmarshal(ev.Data, &msg); err != nil {
+	var data mooted.MessageUpdateEvent
+	if err := json.Unmarshal(ev.Data, &data); err != nil {
 		b.log.Debug("could not decode MESSAGE_UPDATE", "err", err)
 		return
 	}
+	msg := data.Message
 	old, hasOld := b.messages.Get(msg.ID)
 
 	if msg.ChannelID == 0 && hasOld {
@@ -81,7 +82,7 @@ func (b *Bot) handleMessageUpdate(ev mooted.Event) {
 		}
 	}
 	if author.ID != 0 && (author.Username == "" || author.DisplayName == "") {
-		if u, err := b.cache.User(author.ID); err == nil {
+		if u, err := b.cache.User(b.ctx(), author.ID); err == nil {
 			if author.Username == "" {
 				author.Username = u.Username
 			}
@@ -105,8 +106,8 @@ func (b *Bot) handleMessageUpdate(ev mooted.Event) {
 	if hasOld {
 		oldContent = old.Content
 	}
-	if msg.PreviousContent != nil {
-		oldContent = *msg.PreviousContent
+	if data.PreviousContent != "" {
+		oldContent = data.PreviousContent
 	}
 
 	b.messages.Put(cachedMessage{
@@ -153,19 +154,19 @@ func (b *Bot) handleMessageDelete(ev mooted.Event) {
 		return
 	}
 
-	var author mooted.User
-	switch {
-	case data.Author != nil && data.Author.ID != 0:
-		author = *data.Author
-	case hasOld:
-		author = old.Author
-	case data.UserID != 0:
-		author.ID = data.UserID
-	case data.AuthorID != 0:
-		author.ID = data.AuthorID
+	author := data.Author
+	if author.ID == 0 {
+		switch {
+		case hasOld:
+			author = old.Author
+		case data.AuthorID != 0:
+			author.ID = data.AuthorID
+		case data.UserID != 0:
+			author.ID = data.UserID
+		}
 	}
 	if author.ID != 0 && author.Username == "" {
-		if u, err := b.cache.User(author.ID); err == nil {
+		if u, err := b.cache.User(b.ctx(), author.ID); err == nil {
 			if author.Username == "" {
 				author.Username = u.Username
 			}
@@ -203,22 +204,23 @@ func (b *Bot) handleMemberAdd(ev mooted.Event) {
 	now := time.Now().Unix()
 
 	// Look up the member for names, nickname (for later name-change logs) and current roles.
-	member, err := b.api.GetMember(data.CommunityID, int64String(data.UserID))
+	member, err := b.api.GetMember(b.ctx(), data.CommunityID, int64String(data.UserID))
 	if err != nil {
 		b.log.Debug("could not look up new member", "community_id", data.CommunityID, "user_id", data.UserID, "err", err)
 	}
 	user := data.User
+	hasUser := user.ID != 0
 	nickname := ""
 	hasNickname := false
 	currentRoles := data.RoleIDs
 	if member != nil {
-		u := member.User
-		user = &u
+		user = member.User
+		hasUser = user.ID != 0
 		nickname = member.Nickname
 		hasNickname = true
 		currentRoles = member.RoleIDs
 	}
-	if user != nil {
+	if hasUser {
 		if err := b.db.RememberUser(data.CommunityID, data.UserID, user.Username, user.DisplayName, now); err != nil {
 			b.log.Debug("could not remember user names", "err", err)
 		}
@@ -232,7 +234,11 @@ func (b *Bot) handleMemberAdd(ev mooted.Event) {
 		}
 	}
 
-	b.logMemberJoin(data.CommunityID, data.UserID, user, nickname)
+	var userPtr *mooted.User
+	if hasUser {
+		userPtr = &user
+	}
+	b.logMemberJoin(data.CommunityID, data.UserID, userPtr, nickname)
 	b.assignAutoroles(data.CommunityID, data.UserID, currentRoles)
 }
 
@@ -246,8 +252,9 @@ func (b *Bot) handleMemberRemove(ev mooted.Event) {
 		return
 	}
 	var user *mooted.User
-	if data.User != nil {
-		user = data.User
+	if data.User.ID != 0 {
+		u := data.User
+		user = &u
 	}
 	b.logMemberLeave(data.CommunityID, data.UserID, user, data.Reason)
 }
@@ -280,7 +287,7 @@ func (b *Bot) handleMemberUpdate(ev mooted.Event) {
 		username, displayName string
 		userKnown             bool
 	)
-	if data.User != nil {
+	if data.User.ID != 0 {
 		username, displayName = data.User.Username, data.User.DisplayName
 		userKnown = true
 	} else {

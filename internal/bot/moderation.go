@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/store"
 )
 
@@ -162,7 +162,7 @@ func (b *Bot) requireMember(c *CmdCtx, arg string) (*mooted.Member, bool) {
 		b.reply(c, "❌ Please give a user mention or user ID.")
 		return nil, false
 	}
-	m, err := b.api.GetMember(c.CommunityID, idStr)
+	m, err := b.api.GetMember(b.ctx(), c.CommunityID, idStr)
 	if err != nil {
 		if isNotFound(err) {
 			b.reply(c, "❌ Member not found.")
@@ -236,7 +236,7 @@ func (b *Bot) modLogEmbed(e *store.ModLogEntry) mooted.Embed {
 	}
 	return mooted.Embed{
 		Description: truncate(desc, 4000),
-		Color:       style.Color,
+		Color:       mooted.Ptr(style.Color),
 		Author:      &mooted.EmbedAuthor{Name: truncate(author, 256)},
 		Footer:      &mooted.EmbedFooter{Text: fmt.Sprintf("Case #%d", e.ID)},
 	}
@@ -293,7 +293,10 @@ func (b *Bot) cmdBan(c *CmdCtx) error {
 	targetID := m.ID
 	targetName := memberDisplayName(m)
 
-	if err := b.api.BanMember(c.CommunityID, targetID, truncate(reason, 500), ddays*86400); err != nil {
+	if err := b.api.BanMember(b.ctx(), c.CommunityID, targetID, &mooted.BanOptions{
+		Reason:               truncate(reason, 500),
+		DeleteMessageSeconds: ddays * 86400,
+	}); err != nil {
 		b.replyAPIError(c, err)
 		return nil
 	}
@@ -344,11 +347,11 @@ func (b *Bot) cmdUnban(c *CmdCtx) error {
 	reason := strings.TrimSpace(strings.Join(c.Args[1:], " "))
 
 	// Accept public IDs too: GET /users/{id} resolves them to the internal ID.
-	if u, err := b.api.GetUser(idStr); err == nil && u != nil && u.ID != 0 {
+	if u, err := b.api.GetUser(b.ctx(), idStr); err == nil && u != nil && u.ID != 0 {
 		uid = u.ID
 	}
 
-	ban, err := b.api.GetBan(c.CommunityID, uid)
+	ban, err := b.api.GetBan(b.ctx(), c.CommunityID, uid)
 	if err != nil {
 		if isNotFound(err) {
 			b.reply(c, "User is not banned!")
@@ -357,7 +360,7 @@ func (b *Bot) cmdUnban(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	if err := b.api.UnbanMember(c.CommunityID, uid); err != nil {
+	if err := b.api.UnbanMember(b.ctx(), c.CommunityID, uid); err != nil {
 		b.replyAPIError(c, err)
 		return nil
 	}
@@ -383,7 +386,7 @@ func (b *Bot) cmdKick(c *CmdCtx) error {
 	if !ok {
 		return nil
 	}
-	if err := b.api.KickMember(c.CommunityID, m.ID, truncate(reason, 500)); err != nil {
+	if err := b.api.KickMember(b.ctx(), c.CommunityID, m.ID, truncate(reason, 500)); err != nil {
 		b.replyAPIError(c, err)
 		return nil
 	}
@@ -423,7 +426,10 @@ func (b *Bot) cmdMute(c *CmdCtx) error {
 		return nil
 	}
 	until := time.Now().Add(duration)
-	if _, err := b.api.SetTimeout(c.CommunityID, m.ID, &until, truncate(reason, 500)); err != nil {
+	if _, err := b.api.EditMember(b.ctx(), c.CommunityID, m.ID, mooted.EditMemberOptions{
+		TimeoutUntil: mooted.Some(until),
+		Reason:       optionalString(truncate(reason, 500)),
+	}); err != nil {
 		b.replyAPIError(c, err)
 		return nil
 	}
@@ -443,15 +449,18 @@ func (b *Bot) cmdUnmute(c *CmdCtx) error {
 	if !ok {
 		return nil
 	}
-	if m.TimeoutUntil == nil || *m.TimeoutUntil == "" {
+	if strings.TrimSpace(m.TimeoutUntil) == "" {
 		b.reply(c, "Member is not timed out.")
 		return nil
 	}
-	if until, ok := parseMootedTime(*m.TimeoutUntil); ok && !until.After(time.Now()) {
+	if until, ok := parseMootedTime(m.TimeoutUntil); ok && !until.After(time.Now()) {
 		b.reply(c, "Member is not timed out.")
 		return nil
 	}
-	if _, err := b.api.SetTimeout(c.CommunityID, m.ID, nil, truncate(reason, 500)); err != nil {
+	if _, err := b.api.EditMember(b.ctx(), c.CommunityID, m.ID, mooted.EditMemberOptions{
+		TimeoutUntil: mooted.Null[time.Time](),
+		Reason:       optionalString(truncate(reason, 500)),
+	}); err != nil {
 		b.replyAPIError(c, err)
 		return nil
 	}
@@ -766,7 +775,7 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 			b.reply(c, "❌ Please give a user mention or user ID as the filter.")
 			return nil
 		}
-		m, err := b.api.GetMember(c.CommunityID, idStr)
+		m, err := b.api.GetMember(b.ctx(), c.CommunityID, idStr)
 		if err != nil {
 			if isNotFound(err) {
 				b.reply(c, "❌ Member not found.")
@@ -795,7 +804,7 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 		if rem := fetchLimit - len(messages); rem < want {
 			want = rem
 		}
-		page, err := b.api.GetMessages(c.ChannelID, want, before)
+		page, err := b.api.ListMessages(b.ctx(), c.ChannelID, &mooted.ListMessagesOptions{Limit: want, Before: before})
 		if err != nil {
 			b.replyAPIError(c, err)
 			return nil
@@ -863,7 +872,7 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 	switch len(toDelete) {
 	case 0:
 	case 1:
-		if err := b.api.DeleteMessage(c.ChannelID, toDelete[0]); err != nil {
+		if err := b.api.DeleteMessage(b.ctx(), c.ChannelID, toDelete[0]); err != nil {
 			b.replyAPIError(c, err)
 			return nil
 		}
@@ -875,7 +884,7 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 			if end > len(toDelete) {
 				end = len(toDelete)
 			}
-			ids, err := b.api.BulkDeleteMessages(c.ChannelID, toDelete[i:end], reason)
+			ids, err := b.api.BulkDeleteMessages(b.ctx(), c.ChannelID, toDelete[i:end], reason)
 			if err != nil {
 				b.replyAPIError(c, err)
 				return nil
@@ -991,7 +1000,7 @@ func (b *Bot) showModlogForUserID(c *CmdCtx, idStr string) error {
 		b.reply(c, "❌ Please give a user mention or user ID.")
 		return nil
 	}
-	if u, err := b.api.GetUser(idStr); err == nil && u != nil && u.ID != 0 {
+	if u, err := b.api.GetUser(b.ctx(), idStr); err == nil && u != nil && u.ID != 0 {
 		uid = u.ID
 	}
 	entries, err := b.db.ListModLog(c.CommunityID, uid, 15)
@@ -1026,7 +1035,7 @@ func isDigits(s string) bool {
 // findTextChannel resolves a channel mention, numeric ID or channel name to a visible text channel.
 func (b *Bot) findTextChannel(communityID int64, arg string) (*mooted.Channel, error) {
 	arg = strings.TrimSpace(arg)
-	channels, err := b.cache.Channels(communityID)
+	channels, err := b.cache.Channels(b.ctx(), communityID)
 	if err != nil {
 		return nil, err
 	}

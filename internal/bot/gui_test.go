@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/store"
 )
 
@@ -61,11 +61,11 @@ func (e *testEnv) guiInteraction(kind string, userID int64, fields map[string]an
 }
 
 // findComponent returns the button, select or modal field with this custom_id.
-func findComponent(resp mooted.InteractionResponse, customID string) *mooted.ComponentChild {
+func findComponent(resp mooted.InteractionResponse, customID string) *mooted.Component {
 	for i := range resp.Components {
 		c := &resp.Components[i]
-		if c.Type == 18 && c.Field != nil && c.Field.CustomID == customID {
-			return c.Field
+		if c.Type == 18 && c.Component != nil && c.Component.CustomID == customID {
+			return c.Component
 		}
 		for j := range c.Components {
 			if c.Components[j].CustomID == customID {
@@ -80,7 +80,7 @@ func findComponent(resp mooted.InteractionResponse, customID string) *mooted.Com
 func findModalPart(resp mooted.InteractionResponse, customID string) *mooted.Component {
 	for i := range resp.Components {
 		c := &resp.Components[i]
-		if c.Type == 18 && c.Field != nil && c.Field.CustomID == customID {
+		if c.Type == 18 && c.Component != nil && c.Component.CustomID == customID {
 			return c
 		}
 	}
@@ -120,11 +120,11 @@ func validateComponents(t *testing.T, comps []mooted.Component) {
 			if len([]rune(c.Description)) > 100 {
 				t.Errorf("modal part %d: description is over 100 characters", i)
 			}
-			if c.Field == nil {
+			if c.Component == nil {
 				t.Errorf("modal part %d: missing field", i)
 				continue
 			}
-			validateModalField(t, i, c.Field, seen)
+			validateModalField(t, i, c.Component, seen)
 		default:
 			t.Errorf("component %d: unexpected type %d", i, c.Type)
 		}
@@ -176,7 +176,7 @@ func validateActionRow(t *testing.T, i int, row *mooted.Component, seen map[stri
 	}
 }
 
-func validateModalField(t *testing.T, i int, c *mooted.ComponentChild, seen map[string]bool) {
+func validateModalField(t *testing.T, i int, c *mooted.Component, seen map[string]bool) {
 	if c.CustomID == "" {
 		t.Errorf("modal part %d: field has no custom_id", i)
 	} else {
@@ -236,7 +236,7 @@ func checkCustomID(t *testing.T, customID string, seen map[string]bool, where st
 	seen[customID] = true
 }
 
-func validateMenuCommon(t *testing.T, c *mooted.ComponentChild) {
+func validateMenuCommon(t *testing.T, c *mooted.Component) {
 	if len([]rune(c.Placeholder)) > 150 {
 		t.Errorf("select %q: placeholder too long", c.CustomID)
 	}
@@ -248,7 +248,7 @@ func validateMenuCommon(t *testing.T, c *mooted.ComponentChild) {
 	}
 }
 
-func validateMenuChoice(t *testing.T, c *mooted.ComponentChild) {
+func validateMenuChoice(t *testing.T, c *mooted.Component) {
 	if len(c.Options) != 0 {
 		t.Errorf("menu %q: type %d must not have options", c.CustomID, c.Type)
 	}
@@ -262,7 +262,7 @@ func validateMenuChoice(t *testing.T, c *mooted.ComponentChild) {
 	}
 }
 
-func validateSelectOptions(t *testing.T, c *mooted.ComponentChild, minOpts, maxOpts int) {
+func validateSelectOptions(t *testing.T, c *mooted.Component, minOpts, maxOpts int) {
 	if len(c.Options) < minOpts || len(c.Options) > maxOpts {
 		t.Errorf("select %q: %d options, want %d..%d", c.CustomID, len(c.Options), minOpts, maxOpts)
 	}
@@ -908,7 +908,7 @@ func TestGUICustomCommandEditAndToggle(t *testing.T) {
 	if in := findComponent(resp, "type"); in == nil || in.Type != 21 || defaultOptionValue(in.Options) != "startswith" {
 		t.Fatalf("edit type field = %+v, want radio with startswith selected", in)
 	}
-	if in := findComponent(resp, "case_sensitive"); in == nil || in.Type != 23 || in.Default {
+	if in := findComponent(resp, "case_sensitive"); in == nil || in.Type != 23 || (in.Default != nil && *in.Default) {
 		t.Fatalf("edit case sensitive field = %+v, want an unchecked checkbox", in)
 	}
 	if in := findComponent(resp, "trigger"); in == nil || in.Value != "hello" {

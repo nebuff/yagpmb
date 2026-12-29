@@ -10,9 +10,9 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/bot"
 	"yagpmb/internal/config"
-	"yagpmb/internal/mooted"
 	"yagpmb/internal/store"
 )
 
@@ -48,7 +48,7 @@ func run() int {
 
 	logger.Info("starting YAGPMB", "api_base", cfg.MootedAPIBase, "db_path", cfg.DBPath, "log_level", cfg.LogLevel)
 
-	api := mooted.NewClient(cfg.MootedAPIBase, cfg.MootedBotToken, logger)
+	api := mooted.New(cfg.MootedBotToken, mooted.WithBaseURL(cfg.MootedAPIBase))
 	b := bot.New(cfg, api, db, logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

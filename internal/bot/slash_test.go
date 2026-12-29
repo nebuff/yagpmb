@@ -9,24 +9,20 @@ import (
 	"testing"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 // ---------------------------------------------------------------------------
 // Helpers
 
-func rawOptions(t *testing.T, opts map[string]any) map[string]json.RawMessage {
+func rawOptions(t *testing.T, opts map[string]any) map[string]any {
 	t.Helper()
 	if opts == nil {
 		return nil
 	}
-	out := make(map[string]json.RawMessage, len(opts))
+	out := make(map[string]any, len(opts))
 	for k, v := range opts {
-		raw, err := json.Marshal(v)
-		if err != nil {
-			t.Fatalf("marshal option %q: %v", k, err)
-		}
-		out[k] = raw
+		out[k] = v
 	}
 	return out
 }
@@ -172,7 +168,7 @@ func validateSlashOptions(t *testing.T, path string, opts []mooted.CommandOption
 			sawOptional = true
 		}
 		if o.MinValue != nil && o.MaxValue != nil && *o.MinValue > *o.MaxValue {
-			t.Errorf("%s.%s: minValue %d > maxValue %d", path, o.Name, *o.MinValue, *o.MaxValue)
+			t.Errorf("%s.%s: minValue %v > maxValue %v", path, o.Name, *o.MinValue, *o.MaxValue)
 		}
 		if len(o.Choices) > 25 {
 			t.Errorf("%s.%s: %d choices, max is 25", path, o.Name, len(o.Choices))
@@ -516,7 +512,7 @@ func TestSlashModerationCommands(t *testing.T) {
 	}
 	body := decodeMap(t, patches[0])
 	untilStr, _ := body["timeoutUntil"].(string)
-	until, err := time.Parse("2006-01-02T15:04:05.000Z", untilStr)
+	until, err := time.Parse(time.RFC3339Nano, untilStr)
 	if err != nil {
 		t.Fatalf("timeoutUntil %q: %v", untilStr, err)
 	}

@@ -12,7 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/store"
 )
 
@@ -601,7 +601,7 @@ func (b *Bot) handleAutomod(msg *mooted.Message, now time.Time) bool {
 		b.log.Debug("automod rule triggered", "rule", rule.Name, "community_id", msg.CommunityID, "user_id", msg.Author.ID, "detail", detail)
 
 		if rule.DeleteMessage && !deleted {
-			if err := b.api.DeleteMessage(msg.ChannelID, msg.ID); err != nil && !isNotFound(err) {
+			if err := b.api.DeleteMessage(b.ctx(), msg.ChannelID, msg.ID); err != nil && !isNotFound(err) {
 				b.log.Warn("automod could not delete message", "community_id", msg.CommunityID, "message_id", msg.ID, "err", err)
 			} else {
 				deleted = true
@@ -823,14 +823,18 @@ func (b *Bot) applyAutomodAction(rule *store.AutomodRule, msg *mooted.Message) {
 			dur = 28 * 24 * time.Hour
 		}
 		until := now.Add(dur)
-		if _, err := b.api.SetTimeout(msg.CommunityID, msg.Author.ID, &until, reason); err != nil {
+		_, err := b.api.EditMember(b.ctx(), msg.CommunityID, msg.Author.ID, mooted.EditMemberOptions{
+			TimeoutUntil: mooted.Some(until),
+			Reason:       optionalString(reason),
+		})
+		if err != nil {
 			b.log.Warn("automod mute failed", "community_id", msg.CommunityID, "rule", rule.Name, "user_id", msg.Author.ID, "err", err)
 			return
 		}
 		b.cache.InvalidateMember(msg.CommunityID, msg.Author.ID)
 		b.logModAction(msg.CommunityID, "mute", msg.Author.ID, msg.Author.Name(), 0, modName, reason, dur)
 	case "kick":
-		if err := b.api.KickMember(msg.CommunityID, msg.Author.ID, reason); err != nil {
+		if err := b.api.KickMember(b.ctx(), msg.CommunityID, msg.Author.ID, reason); err != nil {
 			b.log.Warn("automod kick failed", "community_id", msg.CommunityID, "rule", rule.Name, "user_id", msg.Author.ID, "err", err)
 			return
 		}
@@ -838,7 +842,7 @@ func (b *Bot) applyAutomodAction(rule *store.AutomodRule, msg *mooted.Message) {
 		b.logModAction(msg.CommunityID, "kick", msg.Author.ID, msg.Author.Name(), 0, modName, reason, 0)
 	case "ban":
 		dur := time.Duration(rule.DurationSeconds) * time.Second
-		if err := b.api.BanMember(msg.CommunityID, msg.Author.ID, reason, 0); err != nil {
+		if err := b.api.BanMember(b.ctx(), msg.CommunityID, msg.Author.ID, &mooted.BanOptions{Reason: reason}); err != nil {
 			b.log.Warn("automod ban failed", "community_id", msg.CommunityID, "rule", rule.Name, "user_id", msg.Author.ID, "err", err)
 			return
 		}

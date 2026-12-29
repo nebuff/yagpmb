@@ -1,6 +1,8 @@
 package bot
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -9,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 var errBadUserArg = errors.New("not a user mention or user ID")
@@ -293,5 +295,157 @@ func apiErrorText(err error) string {
 // isNotFound reports whether err is a Mooted 404.
 func isNotFound(err error) bool {
 	var ae *mooted.APIError
-	return errors.As(err, &ae) && ae.Status == 404
+	return errors.As(err, &ae) && ae.IsNotFound()
+}
+
+// optionalString returns Some(v) when v is not empty, so an empty value stays omitted.
+func optionalString(v string) mooted.Optional[string] {
+	if v == "" {
+		return mooted.Optional[string]{}
+	}
+	return mooted.Some(v)
+}
+
+func (b *Bot) ctx() context.Context {
+	if b.runCtx != nil {
+		return b.runCtx
+	}
+	return context.Background()
+}
+
+// ---------------------------------------------------------------------------
+// Helpers for the mooted-go interaction types
+
+func interactionCommunityID(in *mooted.Interaction) int64 {
+	if in == nil || in.CommunityID == nil {
+		return 0
+	}
+	return *in.CommunityID
+}
+
+// valueText turns one JSON option, field or value into text.
+func valueText(v any) (string, bool) {
+	switch x := v.(type) {
+	case nil:
+		return "", false
+	case string:
+		return x, true
+	case bool:
+		return strconv.FormatBool(x), true
+	case json.Number:
+		return x.String(), true
+	case int:
+		return strconv.Itoa(x), true
+	case int64:
+		return strconv.FormatInt(x, 10), true
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64), true
+	default:
+		return "", false
+	}
+}
+
+// fieldText turns a modal field value into text. A list returns its first item.
+func fieldText(v any) string {
+	switch x := v.(type) {
+	case []any:
+		for _, item := range x {
+			if s := fieldText(item); s != "" {
+				return s
+			}
+		}
+		return ""
+	case []string:
+		for _, item := range x {
+			if s := strings.TrimSpace(item); s != "" {
+				return s
+			}
+		}
+		return ""
+	case map[string]any:
+		return ""
+	default:
+		s, ok := valueText(v)
+		if !ok {
+			return ""
+		}
+		return s
+	}
+}
+
+func interactionFieldString(in *mooted.Interaction, name string) string {
+	if in == nil {
+		return ""
+	}
+	raw, ok := in.Fields[name]
+	if !ok {
+		return ""
+	}
+	return fieldText(raw)
+}
+
+func interactionFieldIDs(in *mooted.Interaction, name string) []int64 {
+	if in == nil {
+		return nil
+	}
+	raw, ok := in.Fields[name]
+	if !ok || raw == nil {
+		return nil
+	}
+	items := []any{raw}
+	if list, ok := raw.([]any); ok {
+		items = list
+	}
+	var out []int64
+	for _, item := range items {
+		s, ok := valueText(item)
+		if !ok {
+			continue
+		}
+		s = strings.TrimSpace(s)
+		if id, err := strconv.ParseInt(s, 10, 64); err == nil && id != 0 {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func interactionFieldID(in *mooted.Interaction, name string) (int64, bool) {
+	ids := interactionFieldIDs(in, name)
+	if len(ids) == 0 {
+		return 0, false
+	}
+	return ids[0], true
+}
+
+func interactionFieldBool(in *mooted.Interaction, name string) (bool, bool) {
+	if in == nil {
+		return false, false
+	}
+	raw, ok := in.Fields[name]
+	if !ok {
+		return false, false
+	}
+	if raw == nil {
+		return false, true
+	}
+	s, ok := valueText(raw)
+	if !ok {
+		return false, false
+	}
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "true", "1", "on":
+		return true, true
+	case "false", "0", "off", "null", "":
+		return false, true
+	}
+	return false, false
+}
+
+func interactionValue(in *mooted.Interaction, i int) string {
+	if in == nil || i < 0 || i >= len(in.Values) {
+		return ""
+	}
+	s, _ := valueText(in.Values[i])
+	return s
 }

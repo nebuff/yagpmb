@@ -3,7 +3,7 @@ package bot
 import (
 	"strings"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 // Command describes one built-in slash command handler.

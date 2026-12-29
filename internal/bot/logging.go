@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 )
 
 func (b *Bot) registerLogging() {
@@ -51,11 +51,11 @@ func (b *Bot) logMemberJoin(communityID, userID int64, user *mooted.User, nickna
 	e := mooted.Embed{
 		Title:       "Member Joined",
 		Description: fmt.Sprintf("👋 %s joined the community.", who),
-		Color:       0x62c65f,
+		Color:       mooted.Ptr(0x62c65f),
 		Footer:      &mooted.EmbedFooter{Text: "User ID: " + int64String(userID)},
 	}
 	if user != nil && user.AvatarURL != "" {
-		e.Thumbnail = &mooted.EmbedMedia{URL: user.AvatarURL}
+		e.Thumbnail = &mooted.EmbedImage{URL: user.AvatarURL}
 	}
 	if nickname != "" {
 		e.Fields = append(e.Fields, mooted.EmbedField{Name: "Nickname", Value: truncate(nickname, 1024), Inline: true})
@@ -83,11 +83,11 @@ func (b *Bot) logMemberLeave(communityID, userID int64, user *mooted.User, reaso
 	e := mooted.Embed{
 		Title:       "Member Left",
 		Description: fmt.Sprintf("👋 %s %s.", who, text),
-		Color:       color,
+		Color:       mooted.Ptr(color),
 		Footer:      &mooted.EmbedFooter{Text: "User ID: " + int64String(userID)},
 	}
 	if user != nil && user.AvatarURL != "" {
-		e.Thumbnail = &mooted.EmbedMedia{URL: user.AvatarURL}
+		e.Thumbnail = &mooted.EmbedImage{URL: user.AvatarURL}
 	}
 	b.logEvent(communityID, "leave", e)
 }
@@ -100,7 +100,7 @@ func (b *Bot) logNameChange(communityID, userID int64, username, label, oldName,
 	e := mooted.Embed{
 		Title:       "Name Changed",
 		Description: fmt.Sprintf("✏️ %s's %s changed.", who, strings.ToLower(label)),
-		Color:       0xfaa61a,
+		Color:       mooted.Ptr(0xfaa61a),
 		Fields: []mooted.EmbedField{
 			{Name: "Before", Value: truncate(oldName, 1024), Inline: true},
 			{Name: "After", Value: truncate(newName, 1024), Inline: true},
@@ -127,14 +127,14 @@ func (b *Bot) logMessageDelete(communityID, channelID, messageID int64, author m
 	e := mooted.Embed{
 		Title:       "Message Deleted",
 		Description: fmt.Sprintf("🗑️ A message by %s in %s was deleted.", messageAuthorLabel(author), mentionChannel(channelID)),
-		Color:       0xed4245,
+		Color:       mooted.Ptr(0xed4245),
 		Fields: []mooted.EmbedField{
 			{Name: "Content", Value: truncate(content, 1024)},
 		},
 		Footer: &mooted.EmbedFooter{Text: fmt.Sprintf("Message ID: %d", messageID)},
 	}
 	if author.AvatarURL != "" {
-		e.Thumbnail = &mooted.EmbedMedia{URL: author.AvatarURL}
+		e.Thumbnail = &mooted.EmbedImage{URL: author.AvatarURL}
 	}
 	b.logEvent(communityID, "messages", e)
 }
@@ -151,7 +151,7 @@ func (b *Bot) logMessageEdit(communityID, channelID, messageID int64, author moo
 	e := mooted.Embed{
 		Title:       "Message Edited",
 		Description: fmt.Sprintf("✏️ %s edited a message in %s.", messageAuthorLabel(author), mentionChannel(channelID)),
-		Color:       0xfaa61a,
+		Color:       mooted.Ptr(0xfaa61a),
 		Fields: []mooted.EmbedField{
 			{Name: "Before", Value: truncate(before, 1024)},
 			{Name: "After", Value: truncate(after, 1024)},
@@ -159,7 +159,7 @@ func (b *Bot) logMessageEdit(communityID, channelID, messageID int64, author moo
 		Footer: &mooted.EmbedFooter{Text: fmt.Sprintf("Message ID: %d", messageID)},
 	}
 	if author.AvatarURL != "" {
-		e.Thumbnail = &mooted.EmbedMedia{URL: author.AvatarURL}
+		e.Thumbnail = &mooted.EmbedImage{URL: author.AvatarURL}
 	}
 	b.logEvent(communityID, "messages", e)
 }

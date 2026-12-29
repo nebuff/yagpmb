@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"yagpmb/internal/mooted"
+	"github.com/nebuff/mooted-go"
 	"yagpmb/internal/store"
 )
 
@@ -366,12 +366,12 @@ func (b *Bot) templateData(msg *mooted.Message, cmdText, stripped string) map[st
 		AvatarURL:   msg.Author.AvatarURL,
 	}
 	chName := ""
-	if ch := b.cache.Channel(msg.CommunityID, msg.ChannelID); ch != nil {
+	if ch := b.cache.Channel(b.ctx(), msg.CommunityID, msg.ChannelID); ch != nil {
 		chName = ch.Name
 	}
 	ch := tmplChannel{ID: msg.ChannelID, Name: chName, Mention: mentionChannel(msg.ChannelID)}
 	srv := tmplServer{ID: msg.CommunityID}
-	if community, err := b.cache.Community(msg.CommunityID); err == nil && community != nil {
+	if community, err := b.cache.Community(b.ctx(), msg.CommunityID); err == nil && community != nil {
 		srv.Name = community.Name
 	}
 	message := tmplMessage{ID: msg.ID, ChannelID: msg.ChannelID, Content: msg.Content}
@@ -430,7 +430,7 @@ func (b *Bot) runCustomCommands(msg *mooted.Message) {
 		out, err := renderTemplate(cc.Response, b.templateData(msg, cmdText, stripped))
 		if err != nil {
 			b.log.Warn("custom command template failed", "community_id", msg.CommunityID, "custom_command_id", cc.ID, "err", err)
-			if _, sendErr := b.send(msg.ChannelID, mooted.SendMessage{
+			if _, sendErr := b.send(msg.ChannelID, mooted.MessageOptions{
 				Content: fmt.Sprintf("⚠ Custom command #%d failed: %s", cc.ID, truncate(err.Error(), 300)),
 			}); sendErr != nil {
 				b.log.Debug("could not report custom command error", "err", sendErr)
@@ -442,7 +442,7 @@ func (b *Bot) runCustomCommands(msg *mooted.Message) {
 			return
 		}
 		// Custom command replies keep Mooted's default mention rules so {{.User.Mention}} can notify.
-		if _, err := b.api.SendMessage(msg.ChannelID, mooted.SendMessage{Content: truncate(out, 4000)}); err != nil {
+		if _, err := b.api.SendMessage(b.ctx(), msg.ChannelID, mooted.MessageOptions{Content: truncate(out, 4000)}); err != nil {
 			b.log.Warn("could not send custom command response", "community_id", msg.CommunityID, "custom_command_id", cc.ID, "err", err)
 		}
 		return
