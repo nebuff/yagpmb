@@ -28,7 +28,7 @@ The link asks for these permissions:
 
 ## Control panel
 
-`/gui` opens a hidden control panel for every setting of the bot. It uses embeds, buttons, select menus and modal forms.
+`/gui` opens a hidden control panel for every setting of the bot. It uses embeds, buttons, select menus and modal forms. Role and channel fields are searchable dropdowns, so you do not need to type role names, IDs or channel names. Custom command and automod trigger types are choice lists.
 
 - **Logging** — shows each log type. Pick a type, then pick a channel or turn it off.
 - **Autoroles** — shows current autoroles. Pick a role to add it, pick an autorole to remove it, or use **Clear all** to remove every autorole.

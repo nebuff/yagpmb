@@ -279,14 +279,23 @@ func TestGUIReactionRolesFlow(t *testing.T) {
 		t.Fatalf("add menu button gave: %+v", resp)
 	}
 	validateComponents(t, resp.Components)
-	for _, field := range []string{"name", "channel", "title", "description", "exclusive"} {
-		if in := findComponent(resp, field); in == nil || in.Type != 4 {
-			t.Fatalf("modal field %q = %+v", field, in)
+	for field, wantType := range map[string]int{"name": 4, "channel": 8, "title": 4, "description": 4, "exclusive": 21} {
+		if in := findComponent(resp, field); in == nil || in.Type != wantType {
+			t.Fatalf("modal field %q = %+v, want type %d", field, in, wantType)
 		}
+	}
+	if len(resp.Components) != 5 {
+		t.Fatalf("create modal has %d parts, want 5", len(resp.Components))
+	}
+	if ch := findComponent(resp, "channel"); len(ch.ChannelTypes) != 1 || ch.ChannelTypes[0] != "text" {
+		t.Fatalf("channel field = %+v, want text channels only", ch)
+	}
+	if ex := findComponent(resp, "exclusive"); len(ex.Options) != 2 || defaultOptionValue(ex.Options) != "off" {
+		t.Fatalf("exclusive field = %+v, want two options with off selected", ex)
 	}
 
 	// A bad channel is refused and saves nothing.
-	id = e.modal(100, "gui:rrcreatemodal", map[string]string{"name": "roles", "channel": "999", "title": "Pick roles"})
+	id = e.modalFields(100, "gui:rrcreatemodal", map[string]any{"name": "roles", "channel": []int{999}, "title": "Pick roles"})
 	resp = interactionResponse(t, e.f, id)
 	if resp.Type != "update" || len(resp.Embeds) != 1 || !strings.Contains(resp.Embeds[0].Description, "❌") {
 		t.Fatalf("bad channel submit gave: %+v", resp)
@@ -296,8 +305,8 @@ func TestGUIReactionRolesFlow(t *testing.T) {
 	}
 
 	// A valid submit posts the menu and saves it.
-	id = e.modal(100, "gui:rrcreatemodal", map[string]string{
-		"name": "roles", "channel": "#general", "title": "Pick roles", "description": "Choose", "exclusive": "on",
+	id = e.modalFields(100, "gui:rrcreatemodal", map[string]any{
+		"name": "roles", "channel": []int{10}, "title": "Pick roles", "description": "Choose", "exclusive": "on",
 	})
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
@@ -330,12 +339,15 @@ func TestGUIReactionRolesFlow(t *testing.T) {
 		t.Fatalf("add option button gave: %+v", resp)
 	}
 	validateComponents(t, resp.Components)
-	if findComponent(resp, "emoji") == nil || findComponent(resp, "role") == nil {
-		t.Fatalf("add option modal fields = %+v", resp.Components)
+	if emoji := findComponent(resp, "emoji"); emoji == nil || emoji.Type != 4 {
+		t.Fatalf("emoji field = %+v, want a text input", emoji)
+	}
+	if role := findComponent(resp, "role"); role == nil || role.Type != 6 || len(role.Options) != 0 {
+		t.Fatalf("role field = %+v, want a role dropdown (type 6)", role)
 	}
 
 	// @everyone is refused.
-	id = e.modal(100, "gui:rraddmodal:1", map[string]string{"emoji": "👍", "role": "1"})
+	id = e.modalFields(100, "gui:rraddmodal:1", map[string]any{"emoji": "👍", "role": []int{1}})
 	resp = interactionResponse(t, e.f, id)
 	if !strings.Contains(resp.Embeds[0].Description, "everyone") {
 		t.Fatalf("@everyone option submit = %q", resp.Embeds[0].Description)
@@ -345,7 +357,7 @@ func TestGUIReactionRolesFlow(t *testing.T) {
 	}
 
 	// A valid option saves, reacts and updates the menu view.
-	id = e.modal(100, "gui:rraddmodal:1", map[string]string{"emoji": "👍", "role": "7"})
+	id = e.modalFields(100, "gui:rraddmodal:1", map[string]any{"emoji": "👍", "role": []int{7}})
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
 	if !strings.Contains(resp.Embeds[0].Description, "Added 👍") || !strings.Contains(resp.Embeds[0].Description, "<@&7>") {
@@ -375,7 +387,7 @@ func TestGUIReactionRolesFlow(t *testing.T) {
 	}
 
 	// Add it again, then delete the menu.
-	id = e.modal(100, "gui:rraddmodal:1", map[string]string{"emoji": "👍", "role": "7"})
+	id = e.modalFields(100, "gui:rraddmodal:1", map[string]any{"emoji": "👍", "role": []int{7}})
 	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Embeds[0].Description, "Added 👍") {
 		t.Fatalf("second add option = %q", resp.Embeds[0].Description)
 	}

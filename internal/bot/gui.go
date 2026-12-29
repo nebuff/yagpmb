@@ -177,9 +177,12 @@ func (b *Bot) guiHandleCCModalAdd(in *mooted.Interaction) {
 	if !b.guiAllowed(in, guiManagePerms...) {
 		return
 	}
-	typ, caseSensitive := parseCCTypeInput(in.Fields["type"])
-	trigger := in.Fields["trigger"]
-	response := in.Fields["response"]
+	typ, caseSensitive := parseCCTypeInput(in.FieldString("type"))
+	if v, _ := in.FieldBool("case_sensitive"); v {
+		caseSensitive = true
+	}
+	trigger := in.FieldString("trigger")
+	response := in.FieldString("response")
 	notice := ""
 	cc, errMsg, err := b.createCustomCommand(in.CommunityID, typ, trigger, response, caseSensitive)
 	switch {
@@ -205,9 +208,12 @@ func (b *Bot) guiHandleCCModalEdit(in *mooted.Interaction, idStr string) {
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	typ, caseSensitive := parseCCTypeInput(in.Fields["type"])
-	trigger := in.Fields["trigger"]
-	response := in.Fields["response"]
+	typ, caseSensitive := parseCCTypeInput(in.FieldString("type"))
+	if v, _ := in.FieldBool("case_sensitive"); v {
+		caseSensitive = true
+	}
+	trigger := in.FieldString("trigger")
+	response := in.FieldString("response")
 	found, errMsg, err := b.updateCustomCommand(in.CommunityID, id, typ, trigger, response, caseSensitive)
 	notice := ""
 	switch {
@@ -491,11 +497,14 @@ func (b *Bot) guiHandleRRCreateForm(in *mooted.Interaction) {
 		CustomID: guiRRCreateModalID,
 		Title:    "Add role menu",
 		Components: []mooted.Component{
-			guiRow(guiTextInput("name", "Group name", "roles", 1, 50)),
-			guiRow(guiTextInput("channel", "Channel (#channel or ID)", "#roles", 1, 100)),
-			guiRow(guiTextInput("title", "Menu title", "Pick your roles", 1, 256)),
-			guiRow(guiTextInputOptional(guiTextInput("description", "Description", "Choose the roles you want.", 2, 2000))),
-			guiRow(guiTextInputOptional(guiTextInput("exclusive", "Exclusive (on or off)", "off", 1, 10))),
+			guiModalPart("Menu name", "Used in /gui and /reactionrole.", guiModalInput("name", "roles", 1, 50)),
+			guiModalPart("Channel", "Where the role menu message is posted.", guiModalChannelSelect("channel", "Choose a text channel")),
+			guiModalPart("Menu title", "The embed title.", guiModalInput("title", "Pick your roles", 1, 256)),
+			guiModalPart("Description", "Optional text under the title.", guiModalInputOptional(guiModalInput("description", "Choose the roles you want.", 2, 2000))),
+			guiModalPart("Exclusive", "One role per member, or any number of roles.", guiModalRadio("exclusive", []mooted.SelectOption{
+				{Label: "No — any number of roles", Value: "off", Default: true},
+				{Label: "Yes — one role per member", Value: "on"},
+			})),
 		},
 	}
 	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
@@ -507,8 +516,12 @@ func (b *Bot) guiHandleRRModalCreate(in *mooted.Interaction) {
 	if !b.guiAllowed(in, guiReactionRolePerms...) {
 		return
 	}
+	channelArg := in.FieldString("channel")
+	if id, ok := in.FieldID("channel"); ok {
+		channelArg = int64String(id)
+	}
 	group, errMsg, err := b.createReactionRoleMenu(in.CommunityID,
-		in.Fields["name"], in.Fields["channel"], in.Fields["title"], in.Fields["description"], in.Fields["exclusive"])
+		in.FieldString("name"), channelArg, in.FieldString("title"), in.FieldString("description"), in.FieldString("exclusive"))
 	notice := ""
 	switch {
 	case err != nil:
@@ -543,8 +556,8 @@ func (b *Bot) guiHandleRRAddForm(in *mooted.Interaction, idStr string) {
 		CustomID: guiRRAddModalPrefix + int64String(groupID),
 		Title:    "Add role option",
 		Components: []mooted.Component{
-			guiRow(guiTextInput("emoji", "Emoji", "👍", 1, 40)),
-			guiRow(guiTextInput("role", "Role (@role, ID or name)", "@Member", 1, 100)),
+			guiModalPart("Emoji", "One emoji like 👍, or a custom emoji like :party_cat:.", guiModalInput("emoji", "👍", 1, 60)),
+			guiModalPart("Role", "Pick any role in this community. @everyone cannot be assigned.", guiModalRoleSelect("role", "Choose a role")),
 		},
 	}
 	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
@@ -568,7 +581,12 @@ func (b *Bot) guiHandleRRModalAddOption(in *mooted.Interaction, idStr string) {
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	_, warning, errMsg, err := b.addReactionRoleOptionToGroup(in.CommunityID, group.Name, in.Fields["emoji"], in.Fields["role"])
+	emoji := in.FieldString("emoji")
+	roleArg := in.FieldString("role")
+	if id, ok := in.FieldID("role"); ok {
+		roleArg = int64String(id)
+	}
+	_, warning, errMsg, err := b.addReactionRoleOptionToGroup(in.CommunityID, group.Name, emoji, roleArg)
 	notice := ""
 	switch {
 	case err != nil:
@@ -577,7 +595,7 @@ func (b *Bot) guiHandleRRModalAddOption(in *mooted.Interaction, idStr string) {
 	case errMsg != "":
 		notice = errMsg
 	default:
-		notice = fmt.Sprintf("✅ Added %s to `%s`.", strings.TrimSpace(in.Fields["emoji"]), group.Name)
+		notice = fmt.Sprintf("✅ Added %s to `%s`.", strings.TrimSpace(emoji), group.Name)
 		if warning != "" {
 			notice += "\n" + warning
 		}
@@ -757,9 +775,9 @@ func (b *Bot) guiHandleAutomodAddForm(in *mooted.Interaction) {
 		CustomID: guiAutomodModalID,
 		Title:    "Add automod rule",
 		Components: []mooted.Component{
-			guiRow(guiTextInput("name", "Rule name", "badwords", 1, 50)),
-			guiRow(guiTextInput("type", "Trigger type", "spam, links, invites, words, caps, mentions", 1, 30)),
-			guiRow(guiTextInputOptional(guiTextInput("settings", "Settings (key=value)", "words=foo,bar threshold=2 action=mute", 2, 2000))),
+			guiModalPart("Rule name", "Shown in /gui and log messages.", guiModalInput("name", "badwords", 1, 50)),
+			guiModalPart("Trigger type", "What the rule watches for.", guiModalRadio("type", automodTypeOptions(""))),
+			guiModalPart("Settings (key=value)", "Optional. Example: threshold=2 window=1h action=mute duration=5m words=foo,bar", guiModalInputOptional(guiModalInput("settings", "threshold=2 window=1h action=mute", 2, 2000))),
 		},
 	}
 	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
@@ -782,8 +800,8 @@ func (b *Bot) guiHandleAutomodEditForm(in *mooted.Interaction, name string) {
 		CustomID: guiAutomodEditModalPrefix + rule.Name,
 		Title:    "Edit automod rule",
 		Components: []mooted.Component{
-			guiRow(guiTextInputPrefilled("type", "Trigger type", "spam, links, invites, words, caps, mentions", rule.TriggerType, 1, 30)),
-			guiRow(guiTextInputOptional(guiTextInputPrefilled("settings", "Settings (key=value)", "words=foo,bar threshold=2 action=mute", automodSettingsString(rule), 2, 2000))),
+			guiModalPart("Trigger type", "What the rule watches for.", guiModalRadio("type", automodTypeOptions(rule.TriggerType))),
+			guiModalPart("Settings (key=value)", "Change only what you need. `count`, `seconds`, `words`, etc.", guiModalInputOptional(guiModalInputPrefilled("settings", "words=foo,bar threshold=2 action=mute", automodSettingsString(rule), 2, 2000))),
 		},
 	}
 	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
@@ -795,8 +813,8 @@ func (b *Bot) guiHandleAutomodModalAdd(in *mooted.Interaction) {
 	if !b.guiAllowed(in, guiManagePerms...) {
 		return
 	}
-	args := []string{strings.TrimSpace(in.Fields["name"]), strings.TrimSpace(in.Fields["type"])}
-	args = append(args, splitArgs(strings.TrimSpace(in.Fields["settings"]))...)
+	args := []string{strings.TrimSpace(in.FieldString("name")), strings.TrimSpace(in.FieldString("type"))}
+	args = append(args, splitArgs(strings.TrimSpace(in.FieldString("settings")))...)
 	rule, errMsg, err := buildAutomodRule(in.CommunityID, args)
 	notice := ""
 	switch {
@@ -836,8 +854,8 @@ func (b *Bot) guiHandleAutomodModalEdit(in *mooted.Interaction, name string) {
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	args := []string{existing.Name, strings.TrimSpace(in.Fields["type"])}
-	args = append(args, splitArgs(strings.TrimSpace(in.Fields["settings"]))...)
+	args := []string{existing.Name, strings.TrimSpace(in.FieldString("type"))}
+	args = append(args, splitArgs(strings.TrimSpace(in.FieldString("settings")))...)
 	rule, errMsg, err := buildAutomodRule(in.CommunityID, args)
 	notice := ""
 	switch {
@@ -958,18 +976,15 @@ func (b *Bot) guiHandleCCEditForm(in *mooted.Interaction, idStr string) {
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	typ := cc.TriggerType
-	if cc.CaseSensitive {
-		typ += "-cs"
-	}
 	req := mooted.InteractionResponse{
 		Type:     "modal",
 		CustomID: guiCCEditModalPrefix + int64String(cc.ID),
 		Title:    "Edit custom command",
 		Components: []mooted.Component{
-			guiRow(guiTextInputPrefilled("type", "Trigger type", "startswith, contains, exact, regex (+ -cs)", typ, 1, 30)),
-			guiRow(guiTextInputPrefilled("trigger", "Trigger text", "hello", cc.TriggerText, 1, 500)),
-			guiRow(guiTextInputPrefilled("response", "Response", "Hi {{.User.Mention}}!", cc.Response, 2, 4000)),
+			guiModalPart("Trigger type", "How the message is matched.", guiModalRadio("type", ccTypeOptions(cc.TriggerType))),
+			guiModalPart("Trigger text", "The text or pattern to match.", guiModalInputPrefilled("trigger", "hello", cc.TriggerText, 1, 500)),
+			guiModalPart("Response", "Supports {{.User.Mention}}, {{.User.Username}} and {{.Channel.Name}}.", guiModalInputPrefilled("response", "Hi {{.User.Mention}}!", cc.Response, 2, 4000)),
+			guiModalPart("Case sensitive", "Match capital and small letters exactly.", guiModalCheckbox("case_sensitive", cc.CaseSensitive)),
 		},
 	}
 	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
@@ -986,9 +1001,10 @@ func (b *Bot) guiHandleCCAdd(in *mooted.Interaction) {
 		CustomID: guiCCModalID,
 		Title:    "Add custom command",
 		Components: []mooted.Component{
-			guiRow(guiTextInput("type", "Trigger type", "startswith, contains, exact, regex (+ -cs)", 1, 30)),
-			guiRow(guiTextInput("trigger", "Trigger text", "hello", 1, 500)),
-			guiRow(guiTextInput("response", "Response", "Hi {{.User.Mention}}!", 2, 4000)),
+			guiModalPart("Trigger type", "How the message is matched.", guiModalRadio("type", ccTypeOptions(""))),
+			guiModalPart("Trigger text", "The text or pattern to match.", guiModalInput("trigger", "hello", 1, 500)),
+			guiModalPart("Response", "Supports {{.User.Mention}}, {{.User.Username}} and {{.Channel.Name}}.", guiModalInput("response", "Hi {{.User.Mention}}!", 2, 4000)),
+			guiModalPart("Case sensitive", "Match capital and small letters exactly.", guiModalCheckbox("case_sensitive", false)),
 		},
 	}
 	if err := b.api.RespondInteraction(string(in.ID), req); err != nil {
@@ -1242,24 +1258,8 @@ func (b *Bot) guiLogKindView(communityID int64, kind, notice string) (mooted.Emb
 		embed.Description = notice + "\n" + embed.Description
 	}
 	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
-	var comps []mooted.Component
-	channels, err := b.cache.Channels(communityID)
-	if err != nil {
-		b.log.Warn("gui: load channels", "err", err)
-	}
-	var opts []mooted.SelectOption
-	for i := range channels {
-		ch := &channels[i]
-		if ch.Kind != "" && ch.Kind != "text" {
-			continue
-		}
-		opts = append(opts, mooted.SelectOption{Label: truncate("#"+ch.Name, 100), Value: int64String(ch.ID)})
-		if len(opts) == 25 {
-			break
-		}
-	}
-	if len(opts) > 0 {
-		comps = append(comps, guiRow(guiSelect(guiPrefix+"logch:"+kind, "Choose a channel for "+strings.ToLower(label), opts)))
+	comps := []mooted.Component{
+		guiRow(guiChannelSelect(guiPrefix+"logch:"+kind, "Choose a channel for "+strings.ToLower(label))),
 	}
 	off := guiButton("Turn off", 4, guiPrefix+"logoff:"+kind)
 	off.Disabled = cur == 0
@@ -1301,24 +1301,8 @@ func (b *Bot) guiAutorolesView(communityID int64, notice string) (mooted.Embed, 
 	embed.Description = truncate(desc, 4000)
 	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
 
-	everyoneID := int64(0)
-	if c, err := b.cache.Community(communityID); err == nil {
-		everyoneID = c.EveryoneRoleID
-	}
-	var comps []mooted.Component
-	var addOpts []mooted.SelectOption
-	for i := range roles {
-		r := &roles[i]
-		if strings.EqualFold(r.Name, "@everyone") || r.ID == everyoneID {
-			continue
-		}
-		addOpts = append(addOpts, mooted.SelectOption{Label: truncate(r.Name, 100), Value: int64String(r.ID)})
-		if len(addOpts) == 25 {
-			break
-		}
-	}
-	if len(addOpts) > 0 {
-		comps = append(comps, guiRow(guiSelect(guiPrefix+"aradd", "Add an autorole", addOpts)))
+	comps := []mooted.Component{
+		guiRow(guiRoleSelect(guiPrefix+"aradd", "Add an autorole")),
 	}
 	var remOpts []mooted.SelectOption
 	for _, id := range ids {
@@ -1550,29 +1534,113 @@ func guiSelect(customID, placeholder string, options []mooted.SelectOption) moot
 	return mooted.ComponentChild{Type: 3, CustomID: customID, Placeholder: truncate(placeholder, 150), Options: options}
 }
 
-func guiTextInput(customID, label, placeholder string, style, maxLength int) mooted.ComponentChild {
+func guiMenuSelect(typ int, customID, placeholder string, channelTypes []string) mooted.ComponentChild {
+	one := 1
+	return mooted.ComponentChild{
+		Type:         typ,
+		CustomID:     customID,
+		Placeholder:  truncate(placeholder, 150),
+		MinValues:    &one,
+		MaxValues:    &one,
+		ChannelTypes: channelTypes,
+	}
+}
+
+// guiRoleSelect is a searchable role menu filled in by Mooted.
+func guiRoleSelect(customID, placeholder string) mooted.ComponentChild {
+	return guiMenuSelect(6, customID, placeholder, nil)
+}
+
+// guiChannelSelect is a searchable text-channel menu filled in by Mooted.
+func guiChannelSelect(customID, placeholder string) mooted.ComponentChild {
+	return guiMenuSelect(8, customID, placeholder, []string{"text"})
+}
+
+// guiModalPart wraps one field in a labelled modal part (type 18).
+func guiModalPart(label, description string, field mooted.ComponentChild) mooted.Component {
+	return mooted.Component{
+		Type:        18,
+		Label:       truncate(label, 45),
+		Description: truncate(description, 100),
+		Field:       &field,
+	}
+}
+
+// guiModalInput is a short or paragraph text field for a modal.
+func guiModalInput(customID, placeholder string, style, maxLength int) mooted.ComponentChild {
 	return mooted.ComponentChild{
 		Type:        4,
 		CustomID:    customID,
-		Label:       truncate(label, 45),
 		Style:       style,
 		Placeholder: truncate(placeholder, 100),
 		MaxLength:   intLimit(maxLength),
 	}
 }
 
-// guiTextInputOptional marks a form field as not required.
-func guiTextInputOptional(c mooted.ComponentChild) mooted.ComponentChild {
+// guiModalInputOptional marks a modal field as not required.
+func guiModalInputOptional(c mooted.ComponentChild) mooted.ComponentChild {
 	f := false
 	c.Required = &f
 	return c
 }
 
-// guiTextInputPrefilled builds a form field with a starting value.
-func guiTextInputPrefilled(customID, label, placeholder, value string, style, maxLength int) mooted.ComponentChild {
-	c := guiTextInput(customID, label, placeholder, style, maxLength)
+// guiModalInputPrefilled builds a text field with a starting value.
+func guiModalInputPrefilled(customID, placeholder, value string, style, maxLength int) mooted.ComponentChild {
+	c := guiModalInput(customID, placeholder, style, maxLength)
 	c.Value = truncate(value, maxLength)
 	return c
+}
+
+// guiModalRadio is a radio group field: the member picks one option.
+func guiModalRadio(customID string, options []mooted.SelectOption) mooted.ComponentChild {
+	return mooted.ComponentChild{Type: 21, CustomID: customID, Options: options}
+}
+
+// guiModalCheckbox is a single true/false checkbox field.
+func guiModalCheckbox(customID string, value bool) mooted.ComponentChild {
+	return mooted.ComponentChild{Type: 23, CustomID: customID, Default: value}
+}
+
+// guiModalRoleSelect is a role dropdown field filled in by Mooted.
+func guiModalRoleSelect(customID, placeholder string) mooted.ComponentChild {
+	return guiMenuSelect(6, customID, placeholder, nil)
+}
+
+// guiModalChannelSelect is a text-channel dropdown field filled in by Mooted.
+func guiModalChannelSelect(customID, placeholder string) mooted.ComponentChild {
+	return guiMenuSelect(8, customID, placeholder, []string{"text"})
+}
+
+// automodTypeOptions lists all automod triggers for a radio group.
+func automodTypeOptions(current string) []mooted.SelectOption {
+	types := []struct{ value, label string }{
+		{"spam", "Spam — repeated messages"},
+		{"links", "Links — messages with links"},
+		{"invites", "Invites — invite links"},
+		{"words", "Bad words — a word list"},
+		{"caps", "Caps — too many capital letters"},
+		{"mentions", "Mentions — many mentions"},
+	}
+	opts := make([]mooted.SelectOption, 0, len(types))
+	for _, t := range types {
+		opts = append(opts, mooted.SelectOption{Label: t.label, Value: t.value, Default: t.value == current})
+	}
+	return opts
+}
+
+// ccTypeOptions lists all custom command match types for a radio group.
+func ccTypeOptions(current string) []mooted.SelectOption {
+	types := []struct{ value, label string }{
+		{"startswith", "Starts with — the message begins with it"},
+		{"contains", "Contains — the message includes it"},
+		{"exact", "Exact — the whole message matches"},
+		{"regex", "Regex — a regular expression"},
+	}
+	opts := make([]mooted.SelectOption, 0, len(types))
+	for _, t := range types {
+		opts = append(opts, mooted.SelectOption{Label: t.label, Value: t.value, Default: t.value == current})
+	}
+	return opts
 }
 
 // parseCCTypeInput reads the trigger type field of a custom command form.

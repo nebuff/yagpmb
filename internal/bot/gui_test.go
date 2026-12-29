@@ -22,8 +22,19 @@ func (e *testEnv) component(userID int64, customID string, values ...string) str
 	return e.guiInteraction("MESSAGE_COMPONENT", userID, data)
 }
 
-// modal sends a MODAL_SUBMIT interaction with the given form fields.
+// modal sends a MODAL_SUBMIT interaction with text form fields.
 func (e *testEnv) modal(userID int64, customID string, fields map[string]string) string {
+	e.t.Helper()
+	anyFields := make(map[string]any, len(fields))
+	for k, v := range fields {
+		anyFields[k] = v
+	}
+	return e.modalFields(userID, customID, anyFields)
+}
+
+// modalFields sends a MODAL_SUBMIT interaction with typed fields, such as a
+// role dropdown ([7]) or a checkbox (true).
+func (e *testEnv) modalFields(userID int64, customID string, fields map[string]any) string {
 	e.t.Helper()
 	return e.guiInteraction("MODAL_SUBMIT", userID, map[string]any{"customId": customID, "fields": fields})
 }
@@ -49,102 +60,227 @@ func (e *testEnv) guiInteraction(kind string, userID int64, fields map[string]an
 	return id
 }
 
-// findComponent returns the button, select or text input with this custom_id.
+// findComponent returns the button, select or modal field with this custom_id.
 func findComponent(resp mooted.InteractionResponse, customID string) *mooted.ComponentChild {
 	for i := range resp.Components {
-		for j := range resp.Components[i].Components {
-			if resp.Components[i].Components[j].CustomID == customID {
-				return &resp.Components[i].Components[j]
+		c := &resp.Components[i]
+		if c.Type == 18 && c.Field != nil && c.Field.CustomID == customID {
+			return c.Field
+		}
+		for j := range c.Components {
+			if c.Components[j].CustomID == customID {
+				return &c.Components[j]
 			}
 		}
 	}
 	return nil
 }
 
-// validateComponents checks the Mooted limits for action rows and controls.
+// findModalPart returns the labelled modal part that holds this field.
+func findModalPart(resp mooted.InteractionResponse, customID string) *mooted.Component {
+	for i := range resp.Components {
+		c := &resp.Components[i]
+		if c.Type == 18 && c.Field != nil && c.Field.CustomID == customID {
+			return c
+		}
+	}
+	return nil
+}
+
+// defaultOptionValue returns the value of the option marked as default.
+func defaultOptionValue(options []mooted.SelectOption) string {
+	for _, o := range options {
+		if o.Default {
+			return o.Value
+		}
+	}
+	return ""
+}
+
+// validateComponents checks the Mooted limits for message action rows and modal parts.
 func validateComponents(t *testing.T, comps []mooted.Component) {
 	t.Helper()
 	if len(comps) > 5 {
-		t.Errorf("%d action rows, max is 5", len(comps))
+		t.Errorf("%d components, max is 5", len(comps))
 	}
 	seen := map[string]bool{}
-	for i, row := range comps {
-		if row.Type != 1 {
-			t.Errorf("row %d: type %d, want 1", i, row.Type)
-		}
-		if len(row.Components) == 0 || len(row.Components) > 5 {
-			t.Errorf("row %d: %d children, want 1..5", i, len(row.Components))
-			continue
-		}
-		hasSelect := false
-		for j, c := range row.Components {
-			switch c.Type {
-			case 2:
-				if c.Label == "" || len([]rune(c.Label)) > 80 {
-					t.Errorf("button %q: bad label %q", c.CustomID, c.Label)
-				}
-				if c.Style < 1 || c.Style > 4 {
-					t.Errorf("button %q: style %d, want 1..4", c.CustomID, c.Style)
-				}
-				if c.URL != "" {
-					t.Errorf("button %q: unexpected url %q", c.CustomID, c.URL)
-				}
-			case 3:
-				hasSelect = true
-				if len(row.Components) != 1 {
-					t.Errorf("row %d: select menu must be alone in its row", i)
-				}
-				if len([]rune(c.Placeholder)) > 150 {
-					t.Errorf("select %q: placeholder too long", c.CustomID)
-				}
-				if len(c.Options) < 1 || len(c.Options) > 25 {
-					t.Errorf("select %q: %d options, want 1..25", c.CustomID, len(c.Options))
-				}
-				optSeen := map[string]bool{}
-				for _, o := range c.Options {
-					if o.Label == "" || len([]rune(o.Label)) > 100 {
-						t.Errorf("select %q: bad option label %q", c.CustomID, o.Label)
-					}
-					if o.Value == "" || len([]rune(o.Value)) > 100 {
-						t.Errorf("select %q: bad option value %q", c.CustomID, o.Value)
-					}
-					if len([]rune(o.Description)) > 100 {
-						t.Errorf("select %q option %q: description too long", c.CustomID, o.Value)
-					}
-					if optSeen[o.Value] {
-						t.Errorf("select %q: duplicate option value %q", c.CustomID, o.Value)
-					}
-					optSeen[o.Value] = true
-				}
-			case 4:
-				if len(row.Components) != 1 {
-					t.Errorf("row %d: text input must be alone in its row", i)
-				}
-				if c.Label == "" || len([]rune(c.Label)) > 45 {
-					t.Errorf("input %q: bad label %q", c.CustomID, c.Label)
-				}
-				if c.Style != 1 && c.Style != 2 {
-					t.Errorf("input %q: style %d, want 1 or 2", c.CustomID, c.Style)
-				}
-				if c.MaxLength != nil && (*c.MaxLength < 1 || *c.MaxLength > 4000) {
-					t.Errorf("input %q: max_length %d, want 1..4000", c.CustomID, *c.MaxLength)
-				}
-			default:
-				t.Errorf("row %d child %d: unexpected type %d", i, j, c.Type)
+	for i := range comps {
+		c := &comps[i]
+		switch c.Type {
+		case 1:
+			validateActionRow(t, i, c, seen)
+		case 10:
+			if c.Content == "" || len([]rune(c.Content)) > 2000 {
+				t.Errorf("modal text part %d: bad content", i)
 			}
-			if c.CustomID != "" {
-				if len([]rune(c.CustomID)) > 100 {
-					t.Errorf("custom_id %q is over 100 characters", c.CustomID)
-				}
-				if seen[c.CustomID] {
-					t.Errorf("duplicate custom_id %q in one message", c.CustomID)
-				}
-				seen[c.CustomID] = true
+		case 18:
+			if c.Label == "" || len([]rune(c.Label)) > 45 {
+				t.Errorf("modal part %d: bad label %q", i, c.Label)
+			}
+			if len([]rune(c.Description)) > 100 {
+				t.Errorf("modal part %d: description is over 100 characters", i)
+			}
+			if c.Field == nil {
+				t.Errorf("modal part %d: missing field", i)
+				continue
+			}
+			validateModalField(t, i, c.Field, seen)
+		default:
+			t.Errorf("component %d: unexpected type %d", i, c.Type)
+		}
+	}
+}
+
+func validateActionRow(t *testing.T, i int, row *mooted.Component, seen map[string]bool) {
+	if len(row.Components) == 0 || len(row.Components) > 5 {
+		t.Errorf("row %d: %d children, want 1..5", i, len(row.Components))
+		return
+	}
+	hasSelect := false
+	for j := range row.Components {
+		c := &row.Components[j]
+		switch c.Type {
+		case 2:
+			if c.Label == "" || len([]rune(c.Label)) > 80 {
+				t.Errorf("button %q: bad label %q", c.CustomID, c.Label)
+			}
+			if c.Style < 1 || c.Style > 4 {
+				t.Errorf("button %q: style %d, want 1..4", c.CustomID, c.Style)
+			}
+			if c.URL != "" {
+				t.Errorf("button %q: unexpected url %q", c.CustomID, c.URL)
+			}
+		case 3:
+			hasSelect = true
+			if len(row.Components) != 1 {
+				t.Errorf("row %d: select menu must be alone in its row", i)
+			}
+			validateMenuCommon(t, c)
+			validateSelectOptions(t, c, 1, 25)
+		case 5, 6, 8:
+			hasSelect = true
+			if len(row.Components) != 1 {
+				t.Errorf("row %d: select menu must be alone in its row", i)
+			}
+			validateMenuCommon(t, c)
+			validateMenuChoice(t, c)
+		case 4:
+			t.Errorf("row %d: text input type 4 belongs in a modal part, not a message row", i)
+		default:
+			t.Errorf("row %d child %d: unexpected type %d", i, j, c.Type)
+		}
+		checkCustomID(t, c.CustomID, seen, "message")
+	}
+	if hasSelect && len(row.Components) != 1 {
+		t.Errorf("row %d mixes a select menu with other controls", i)
+	}
+}
+
+func validateModalField(t *testing.T, i int, c *mooted.ComponentChild, seen map[string]bool) {
+	if c.CustomID == "" {
+		t.Errorf("modal part %d: field has no custom_id", i)
+	} else {
+		checkCustomID(t, c.CustomID, seen, "modal")
+	}
+	if len([]rune(c.Placeholder)) > 150 {
+		t.Errorf("modal field %q: placeholder too long", c.CustomID)
+	}
+	if c.MinValues != nil && *c.MinValues < 0 {
+		t.Errorf("modal field %q: min_values %d", c.CustomID, *c.MinValues)
+	}
+	if c.MaxValues != nil && *c.MaxValues < 1 {
+		t.Errorf("modal field %q: max_values %d", c.CustomID, *c.MaxValues)
+	}
+	switch c.Type {
+	case 4:
+		if c.Style != 1 && c.Style != 2 {
+			t.Errorf("input %q: style %d, want 1 or 2", c.CustomID, c.Style)
+		}
+		if c.MaxLength != nil && (*c.MaxLength < 1 || *c.MaxLength > 4000) {
+			t.Errorf("input %q: max_length %d, want 1..4000", c.CustomID, *c.MaxLength)
+		}
+	case 3:
+		validateSelectOptions(t, c, 1, 25)
+	case 5, 6, 8:
+		validateMenuChoice(t, c)
+	case 21:
+		validateSelectOptions(t, c, 2, 10)
+		defaults := 0
+		for _, o := range c.Options {
+			if o.Default {
+				defaults++
 			}
 		}
-		if hasSelect && len(row.Components) != 1 {
-			t.Errorf("row %d mixes a select menu with other controls", i)
+		if defaults > 1 {
+			t.Errorf("radio %q: %d default options, want at most 1", c.CustomID, defaults)
 		}
+	case 22:
+		validateSelectOptions(t, c, 1, 10)
+	case 23:
+		// A single checkbox is always allowed.
+	default:
+		t.Errorf("modal field %q: unexpected type %d", c.CustomID, c.Type)
+	}
+}
+
+func checkCustomID(t *testing.T, customID string, seen map[string]bool, where string) {
+	if customID == "" {
+		return
+	}
+	if len([]rune(customID)) > 100 {
+		t.Errorf("%s custom_id %q is over 100 characters", where, customID)
+	}
+	if seen[customID] {
+		t.Errorf("duplicate custom_id %q in one %s", customID, where)
+	}
+	seen[customID] = true
+}
+
+func validateMenuCommon(t *testing.T, c *mooted.ComponentChild) {
+	if len([]rune(c.Placeholder)) > 150 {
+		t.Errorf("select %q: placeholder too long", c.CustomID)
+	}
+	if c.MinValues != nil && *c.MinValues < 0 {
+		t.Errorf("select %q: min_values %d", c.CustomID, *c.MinValues)
+	}
+	if c.MaxValues != nil && *c.MaxValues < 1 {
+		t.Errorf("select %q: max_values %d", c.CustomID, *c.MaxValues)
+	}
+}
+
+func validateMenuChoice(t *testing.T, c *mooted.ComponentChild) {
+	if len(c.Options) != 0 {
+		t.Errorf("menu %q: type %d must not have options", c.CustomID, c.Type)
+	}
+	if c.Type != 8 && len(c.ChannelTypes) != 0 {
+		t.Errorf("menu %q: channel_types only belong to channel menus", c.CustomID)
+	}
+	for _, ct := range c.ChannelTypes {
+		if ct != "text" && ct != "voice" && ct != "forum" {
+			t.Errorf("menu %q: bad channel type %q", c.CustomID, ct)
+		}
+	}
+}
+
+func validateSelectOptions(t *testing.T, c *mooted.ComponentChild, minOpts, maxOpts int) {
+	if len(c.Options) < minOpts || len(c.Options) > maxOpts {
+		t.Errorf("select %q: %d options, want %d..%d", c.CustomID, len(c.Options), minOpts, maxOpts)
+	}
+	optSeen := map[string]bool{}
+	for _, o := range c.Options {
+		if o.Label == "" || len([]rune(o.Label)) > 100 {
+			t.Errorf("select %q: bad option label %q", c.CustomID, o.Label)
+		}
+		if o.Value == "" || len([]rune(o.Value)) > 100 {
+			t.Errorf("select %q: bad option value %q", c.CustomID, o.Value)
+		}
+		if len([]rune(o.Description)) > 100 {
+			t.Errorf("select %q option %q: description too long", c.CustomID, o.Value)
+		}
+		if optSeen[o.Value] {
+			t.Errorf("select %q: duplicate option value %q", c.CustomID, o.Value)
+		}
+		optSeen[o.Value] = true
 	}
 }
 
@@ -231,8 +367,8 @@ func TestGUILoggingFlow(t *testing.T) {
 		t.Fatalf("message log view gave: %+v", resp.Embeds)
 	}
 	validateComponents(t, resp.Components)
-	if ch := findComponent(resp, "gui:logch:messages"); ch == nil || len(ch.Options) != 3 {
-		t.Fatalf("channel picker = %+v", ch)
+	if ch := findComponent(resp, "gui:logch:messages"); ch == nil || ch.Type != 8 || len(ch.ChannelTypes) != 1 || ch.ChannelTypes[0] != "text" {
+		t.Fatalf("channel picker = %+v, want a text channel menu", ch)
 	}
 	id = e.component(100, "gui:logch:messages", "12")
 	resp = interactionResponse(t, e.f, id)
@@ -306,13 +442,8 @@ func TestGUIAutorolesFlow(t *testing.T) {
 	resp := interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
 	add := findComponent(resp, "gui:aradd")
-	if add == nil || add.Type != 3 || len(add.Options) != 2 {
-		t.Fatalf("autorole add menu = %+v, want roles 7 and 8", add)
-	}
-	for _, o := range add.Options {
-		if o.Value == "1" {
-			t.Fatalf("add menu lists @everyone: %+v", add.Options)
-		}
+	if add == nil || add.Type != 6 || len(add.Options) != 0 {
+		t.Fatalf("autorole add menu = %+v, want a role dropdown (type 6)", add)
 	}
 
 	// Add role 7.
@@ -470,10 +601,16 @@ func TestGUICustomCommandsFlow(t *testing.T) {
 		t.Fatalf("add button gave: %+v", resp)
 	}
 	validateComponents(t, resp.Components)
-	for _, field := range []string{"type", "trigger", "response"} {
-		if in := findComponent(resp, field); in == nil || in.Type != 4 {
-			t.Fatalf("modal field %q = %+v", field, in)
+	for field, wantType := range map[string]int{"type": 21, "trigger": 4, "response": 4, "case_sensitive": 23} {
+		if in := findComponent(resp, field); in == nil || in.Type != wantType {
+			t.Fatalf("modal field %q = %+v, want type %d", field, in, wantType)
 		}
+	}
+	if part := findModalPart(resp, "type"); part == nil || part.Label != "Trigger type" {
+		t.Fatalf("trigger type modal part = %+v", part)
+	}
+	if in := findComponent(resp, "type"); len(in.Options) != 4 {
+		t.Fatalf("trigger type options = %+v, want 4", in.Options)
 	}
 
 	// A bad type shows an error and saves nothing.
@@ -487,7 +624,7 @@ func TestGUICustomCommandsFlow(t *testing.T) {
 	}
 
 	// A valid submit saves the command.
-	id = e.modal(100, "gui:ccmodal", map[string]string{"type": "exact-cs", "trigger": "Ping", "response": "pong {{.User.Username}}"})
+	id = e.modalFields(100, "gui:ccmodal", map[string]any{"type": "exact", "case_sensitive": true, "trigger": "Ping", "response": "pong {{.User.Username}}"})
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
 	if !strings.Contains(resp.Embeds[0].Description, "Added custom command `#1`") {
@@ -599,10 +736,13 @@ func TestGUIAutomodAddAndEdit(t *testing.T) {
 		t.Fatalf("add rule button gave: %+v", resp)
 	}
 	validateComponents(t, resp.Components)
-	for _, field := range []string{"name", "type", "settings"} {
-		if in := findComponent(resp, field); in == nil || in.Type != 4 {
-			t.Fatalf("modal field %q = %+v", field, in)
+	for field, wantType := range map[string]int{"name": 4, "type": 21, "settings": 4} {
+		if in := findComponent(resp, field); in == nil || in.Type != wantType {
+			t.Fatalf("modal field %q = %+v, want type %d", field, in, wantType)
 		}
+	}
+	if in := findComponent(resp, "type"); len(in.Options) != 6 {
+		t.Fatalf("trigger type options = %+v, want 6", in.Options)
 	}
 
 	// A bad submit shows an error and saves nothing.
@@ -653,8 +793,8 @@ func TestGUIAutomodAddAndEdit(t *testing.T) {
 		t.Fatalf("edit rule button gave: %+v", resp)
 	}
 	validateComponents(t, resp.Components)
-	if in := findComponent(resp, "type"); in == nil || in.Value != "words" {
-		t.Fatalf("edit type field = %+v, want value words", in)
+	if in := findComponent(resp, "type"); in == nil || in.Type != 21 || defaultOptionValue(in.Options) != "words" {
+		t.Fatalf("edit type field = %+v, want radio with words selected", in)
 	}
 	if in := findComponent(resp, "settings"); in == nil || !strings.Contains(in.Value, "words=bad,ugly") || !strings.Contains(in.Value, "threshold=2") {
 		t.Fatalf("edit settings field = %+v", in)
@@ -765,8 +905,11 @@ func TestGUICustomCommandEditAndToggle(t *testing.T) {
 		t.Fatalf("edit button gave: %+v", resp)
 	}
 	validateComponents(t, resp.Components)
-	if in := findComponent(resp, "type"); in == nil || in.Value != "startswith" {
-		t.Fatalf("edit type field = %+v, want startswith", in)
+	if in := findComponent(resp, "type"); in == nil || in.Type != 21 || defaultOptionValue(in.Options) != "startswith" {
+		t.Fatalf("edit type field = %+v, want radio with startswith selected", in)
+	}
+	if in := findComponent(resp, "case_sensitive"); in == nil || in.Type != 23 || in.Default {
+		t.Fatalf("edit case sensitive field = %+v, want an unchecked checkbox", in)
 	}
 	if in := findComponent(resp, "trigger"); in == nil || in.Value != "hello" {
 		t.Fatalf("edit trigger field = %+v", in)
@@ -786,7 +929,7 @@ func TestGUICustomCommandEditAndToggle(t *testing.T) {
 	}
 
 	// A valid edit saves the new fields.
-	id = e.modal(100, "gui:cceditmodal:1", map[string]string{"type": "exact-cs", "trigger": "Ping", "response": "pong {{.User.Username}}"})
+	id = e.modalFields(100, "gui:cceditmodal:1", map[string]any{"type": "exact", "case_sensitive": true, "trigger": "Ping", "response": "pong {{.User.Username}}"})
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
 	if !strings.Contains(resp.Embeds[0].Description, "Saved custom command `#1`") {

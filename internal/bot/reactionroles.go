@@ -234,8 +234,8 @@ func validateReactionEmoji(s string) (string, string) {
 	if e == "" {
 		return "", "Give an emoji."
 	}
-	if len([]rune(e)) > 40 {
-		return "", "The emoji must be 40 characters or fewer."
+	if len([]rune(e)) > 60 {
+		return "", "The emoji must be 60 characters or fewer."
 	}
 	for _, r := range e {
 		if unicode.IsSpace(r) {

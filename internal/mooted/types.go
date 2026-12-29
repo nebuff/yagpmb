@@ -28,6 +28,34 @@ func (b *FlexBool) UnmarshalJSON(data []byte) error {
 // FlexString accepts a JSON string or number.
 type FlexString string
 
+// FlexStrings accepts a JSON array of strings or numbers (select menu values).
+type FlexStrings []string
+
+func (s *FlexStrings) UnmarshalJSON(data []byte) error {
+	var raw []json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		t := strings.TrimSpace(string(item))
+		if t == "" || t == "null" {
+			continue
+		}
+		if t[0] == '"' {
+			var v string
+			if err := json.Unmarshal(item, &v); err != nil {
+				return err
+			}
+			out = append(out, v)
+			continue
+		}
+		out = append(out, t)
+	}
+	*s = out
+	return nil
+}
+
 func (s *FlexString) UnmarshalJSON(data []byte) error {
 	t := strings.TrimSpace(string(data))
 	if t == "null" || t == "" {
@@ -204,32 +232,46 @@ type AllowedMentions struct {
 // NoMentions renders mentions without notifying anybody.
 func NoMentions() *AllowedMentions { return &AllowedMentions{Parse: []string{}} }
 
-// Component is one action row (type 1) in a message or modal.
-// A row holds up to 5 buttons, one select menu or one text input.
+// Component is one action row (type 1) in a message, or one part of a modal:
+// a label (type 18) around a field, or a short text (type 10).
 type Component struct {
-	Type       int              `json:"type"`
-	Components []ComponentChild `json:"components"`
+	Type        int              `json:"type"`
+	Components  []ComponentChild `json:"components,omitempty"`
+	Content     string           `json:"content,omitempty"`
+	Label       string           `json:"label,omitempty"`
+	Description string           `json:"description,omitempty"`
+	Field       *ComponentChild  `json:"component,omitempty"`
 }
 
-// ComponentChild is a button (type 2), select menu (type 3) or text input (type 4).
+// ComponentChild is a button (type 2), select menu (types 3, 5, 6, 8) or
+// modal field (types 4, 3, 5, 6, 8, 21, 22, 23).
 type ComponentChild struct {
-	Type        int            `json:"type"`
-	Style       int            `json:"style,omitempty"`
-	Label       string         `json:"label,omitempty"`
-	CustomID    string         `json:"custom_id,omitempty"`
-	URL         string         `json:"url,omitempty"`
-	Disabled    bool           `json:"disabled,omitempty"`
-	Placeholder string         `json:"placeholder,omitempty"`
-	MinValues   *int           `json:"min_values,omitempty"`
-	MaxValues   *int           `json:"max_values,omitempty"`
-	Options     []SelectOption `json:"options,omitempty"`
-	Value       string         `json:"value,omitempty"`
-	Required    *bool          `json:"required,omitempty"`
-	MinLength   *int           `json:"min_length,omitempty"`
-	MaxLength   *int           `json:"max_length,omitempty"`
+	Type          int             `json:"type"`
+	Style         int             `json:"style,omitempty"`
+	Label         string          `json:"label,omitempty"`
+	CustomID      string          `json:"custom_id,omitempty"`
+	URL           string          `json:"url,omitempty"`
+	Disabled      bool            `json:"disabled,omitempty"`
+	Placeholder   string          `json:"placeholder,omitempty"`
+	MinValues     *int            `json:"min_values,omitempty"`
+	MaxValues     *int            `json:"max_values,omitempty"`
+	Options       []SelectOption  `json:"options,omitempty"`
+	Value         string          `json:"value,omitempty"`
+	Required      *bool           `json:"required,omitempty"`
+	MinLength     *int            `json:"min_length,omitempty"`
+	MaxLength     *int            `json:"max_length,omitempty"`
+	ChannelTypes  []string        `json:"channel_types,omitempty"`
+	DefaultValues []SelectDefault `json:"default_values,omitempty"`
+	Default       bool            `json:"default,omitempty"`
 }
 
-// SelectOption is one choice in a string select menu.
+// SelectDefault preselects one entry of a people, role or channel menu.
+type SelectDefault struct {
+	ID   int64  `json:"id"`
+	Type string `json:"type"`
+}
+
+// SelectOption is one choice in a string select menu or a radio/checkbox group.
 type SelectOption struct {
 	Label       string `json:"label"`
 	Value       string `json:"value"`
@@ -427,11 +469,101 @@ type Interaction struct {
 	SubcommandGroup string                     `json:"subcommandGroup"`
 	MessageID       *int64                     `json:"messageId"`
 	// Component and modal interactions.
-	CustomID      string            `json:"customId"`
-	ComponentType int               `json:"componentType"`
-	Values        []string          `json:"values"`
-	Fields        map[string]string `json:"fields"`
-	Message       *Message          `json:"message"`
+	CustomID      string                     `json:"customId"`
+	ComponentType int                        `json:"componentType"`
+	Values        FlexStrings                `json:"values"`
+	Fields        map[string]json.RawMessage `json:"fields"`
+	Message       *Message                   `json:"message"`
+}
+
+// FieldString returns a modal field as text. A single-choice menu that arrives
+// as a list returns its first value.
+func (in *Interaction) FieldString(name string) string {
+	raw, ok := in.Fields[name]
+	if !ok {
+		return ""
+	}
+	t := strings.TrimSpace(string(raw))
+	if t == "" || t == "null" {
+		return ""
+	}
+	if t[0] == '[' {
+		var list []json.RawMessage
+		if json.Unmarshal(raw, &list) == nil {
+			for _, item := range list {
+				if v := rawFieldText(item); v != "" {
+					return v
+				}
+			}
+		}
+	}
+	return rawFieldText(raw)
+}
+
+func rawFieldText(raw json.RawMessage) string {
+	t := strings.TrimSpace(string(raw))
+	if t == "" || t == "null" {
+		return ""
+	}
+	if t[0] == '"' {
+		var v string
+		if json.Unmarshal(raw, &v) == nil {
+			return v
+		}
+	}
+	return t
+}
+
+// FieldIDs returns the numeric IDs chosen in a people, role or channel menu.
+func (in *Interaction) FieldIDs(name string) []int64 {
+	raw, ok := in.Fields[name]
+	if !ok {
+		return nil
+	}
+	t := strings.TrimSpace(string(raw))
+	if t == "" || t == "null" {
+		return nil
+	}
+	var items []json.RawMessage
+	if t[0] == '[' {
+		if json.Unmarshal(raw, &items) != nil {
+			return nil
+		}
+	} else {
+		items = []json.RawMessage{raw}
+	}
+	var out []int64
+	for _, item := range items {
+		s := strings.Trim(strings.TrimSpace(string(item)), `"`)
+		if id, err := strconv.ParseInt(s, 10, 64); err == nil && id != 0 {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// FieldID returns the first chosen ID of a people, role or channel menu.
+func (in *Interaction) FieldID(name string) (int64, bool) {
+	ids := in.FieldIDs(name)
+	if len(ids) == 0 {
+		return 0, false
+	}
+	return ids[0], true
+}
+
+// FieldBool returns a checkbox or boolean form field.
+func (in *Interaction) FieldBool(name string) (bool, bool) {
+	raw, ok := in.Fields[name]
+	if !ok {
+		return false, false
+	}
+	switch strings.ToLower(strings.TrimSpace(string(raw))) {
+	case "true", `"true"`, "1", `"1"`, "on", `"on"`:
+		return true, true
+	case "false", `"false"`, "0", `"0"`, "off", `"off"`, "null", "":
+		return false, true
+	}
+	return false, false
 }
 
 // InteractionMember is the invoking member as sent with an interaction.
