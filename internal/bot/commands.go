@@ -11,6 +11,9 @@ type Command struct {
 	Name        string
 	Description string
 	Category    string
+	// Module is the feature module that must be enabled for this command.
+	// Empty means the command is always available.
+	Module string
 	// Permissions lists Mooted permission names; holding any one is enough.
 	// administrator always passes. Empty means everyone may use the command.
 	Permissions []string
@@ -31,6 +34,9 @@ type CmdCtx struct {
 
 func (b *Bot) addCommand(cmd *Command) {
 	name := strings.ToLower(cmd.Name)
+	if cmd.Module == "" {
+		cmd.Module = moduleForCommand(name)
+	}
 	b.commands[name] = cmd
 	b.commandOrder = append(b.commandOrder, cmd)
 }

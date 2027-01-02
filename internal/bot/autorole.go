@@ -20,6 +20,9 @@ func (b *Bot) registerAutorole() {
 
 // assignAutoroles gives the configured join roles to a new member, skipping roles they already have.
 func (b *Bot) assignAutoroles(communityID, userID int64, currentRoles []int64) {
+	if !b.moduleActive(communityID, "autoroles") {
+		return
+	}
 	roleIDs, err := b.db.ListAutoroles(communityID)
 	if err != nil {
 		b.log.Warn("could not read autoroles", "community_id", communityID, "err", err)

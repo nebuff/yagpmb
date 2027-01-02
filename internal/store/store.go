@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS guild_settings (
 	log_leave_channel INTEGER NOT NULL DEFAULT 0,
 	log_names_channel INTEGER NOT NULL DEFAULT 0,
 	log_messages_channel INTEGER NOT NULL DEFAULT 0,
+	log_channels_channel INTEGER NOT NULL DEFAULT 0,
+	log_roles_channel INTEGER NOT NULL DEFAULT 0,
+	log_voice_channel INTEGER NOT NULL DEFAULT 0,
+	log_bans_channel INTEGER NOT NULL DEFAULT 0,
 	updated_at INTEGER NOT NULL DEFAULT 0
 );
 
@@ -158,6 +162,10 @@ CREATE TABLE IF NOT EXISTS automod_rules (
 	action TEXT NOT NULL DEFAULT 'mute',
 	duration_seconds INTEGER NOT NULL DEFAULT 600,
 	delete_message INTEGER NOT NULL DEFAULT 1,
+	alert_channel_id INTEGER NOT NULL DEFAULT 0,
+	custom_message TEXT NOT NULL DEFAULT '',
+	exempt_roles TEXT NOT NULL DEFAULT '[]',
+	exempt_channels TEXT NOT NULL DEFAULT '[]',
 	created_at INTEGER NOT NULL,
 	UNIQUE (community_id, name)
 );
@@ -193,6 +201,188 @@ CREATE TABLE IF NOT EXISTS member_names (
 	updated_at INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (community_id, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS member_history (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	value TEXT NOT NULL DEFAULT '',
+	changed_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_member_history ON member_history (community_id, user_id, kind, id);
+
+CREATE TABLE IF NOT EXISTS reminders (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL,
+	channel_id INTEGER NOT NULL,
+	message TEXT NOT NULL,
+	remind_at INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders (remind_at);
+CREATE INDEX IF NOT EXISTS idx_reminders_user ON reminders (community_id, user_id, id);
+
+CREATE TABLE IF NOT EXISTS rep_configs (
+	community_id INTEGER PRIMARY KEY,
+	points_name TEXT NOT NULL DEFAULT 'points',
+	cooldown_seconds INTEGER NOT NULL DEFAULT 1800,
+	max_points INTEGER NOT NULL DEFAULT 5,
+	admin_role_id INTEGER NOT NULL DEFAULT 0,
+	enabled INTEGER NOT NULL DEFAULT 1,
+	updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS rep_points (
+	community_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL,
+	points INTEGER NOT NULL DEFAULT 0,
+	updated_at INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (community_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS rep_log (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	sender_id INTEGER NOT NULL,
+	sender_name TEXT NOT NULL DEFAULT '',
+	receiver_id INTEGER NOT NULL,
+	receiver_name TEXT NOT NULL DEFAULT '',
+	points INTEGER NOT NULL,
+	reason TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rep_log ON rep_log (community_id, receiver_id, id);
+CREATE INDEX IF NOT EXISTS idx_rep_log_sender ON rep_log (community_id, sender_id, receiver_id, created_at);
+
+CREATE TABLE IF NOT EXISTS ticket_configs (
+	community_id INTEGER PRIMARY KEY,
+	staff_role_id INTEGER NOT NULL DEFAULT 0,
+	category_id INTEGER NOT NULL DEFAULT 0,
+	log_channel_id INTEGER NOT NULL DEFAULT 0,
+	panel_channel_id INTEGER NOT NULL DEFAULT 0,
+	panel_message_id INTEGER NOT NULL DEFAULT 0,
+	title TEXT NOT NULL DEFAULT 'Support tickets',
+	description TEXT NOT NULL DEFAULT '',
+	updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS tickets (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	channel_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL,
+	username TEXT NOT NULL DEFAULT '',
+	subject TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	closed_at INTEGER NOT NULL DEFAULT 0,
+	closed_by INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (community_id, channel_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tickets_user ON tickets (community_id, user_id, closed_at);
+
+CREATE TABLE IF NOT EXISTS verification_configs (
+	community_id INTEGER PRIMARY KEY,
+	role_id INTEGER NOT NULL DEFAULT 0,
+	channel_id INTEGER NOT NULL DEFAULT 0,
+	message_id INTEGER NOT NULL DEFAULT 0,
+	title TEXT NOT NULL DEFAULT 'Verification',
+	description TEXT NOT NULL DEFAULT '',
+	updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS voiceroles (
+	community_id INTEGER NOT NULL,
+	channel_id INTEGER NOT NULL,
+	role_id INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (community_id, channel_id, role_id)
+);
+
+CREATE TABLE IF NOT EXISTS stat_counters (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	channel_id INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	template TEXT NOT NULL DEFAULT '',
+	updated_at INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (community_id, channel_id)
+);
+
+CREATE TABLE IF NOT EXISTS message_stats (
+	community_id INTEGER NOT NULL,
+	day TEXT NOT NULL,
+	count INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (community_id, day)
+);
+
+CREATE TABLE IF NOT EXISTS feeds (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	channel_id INTEGER NOT NULL,
+	url TEXT NOT NULL,
+	kind TEXT NOT NULL DEFAULT 'rss',
+	name TEXT NOT NULL DEFAULT '',
+	last_id TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_feeds_community ON feeds (community_id, id);
+
+CREATE TABLE IF NOT EXISTS trivia_scores (
+	community_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL,
+	username TEXT NOT NULL DEFAULT '',
+	score INTEGER NOT NULL DEFAULT 0,
+	correct INTEGER NOT NULL DEFAULT 0,
+	incorrect INTEGER NOT NULL DEFAULT 0,
+	streak INTEGER NOT NULL DEFAULT 0,
+	max_streak INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (community_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS deleted_messages (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	community_id INTEGER NOT NULL,
+	channel_id INTEGER NOT NULL,
+	message_id INTEGER NOT NULL,
+	author_id INTEGER NOT NULL DEFAULT 0,
+	author_name TEXT NOT NULL DEFAULT '',
+	content TEXT NOT NULL DEFAULT '',
+	deleted_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_deleted_messages ON deleted_messages (community_id, channel_id, id);
+
+CREATE TABLE IF NOT EXISTS module_states (
+	community_id INTEGER NOT NULL,
+	module TEXT NOT NULL,
+	enabled INTEGER NOT NULL DEFAULT 0,
+	updated_at INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (community_id, module)
+);
+
+CREATE TABLE IF NOT EXISTS levels (
+	community_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL,
+	username TEXT NOT NULL DEFAULT '',
+	xp INTEGER NOT NULL DEFAULT 0,
+	messages INTEGER NOT NULL DEFAULT 0,
+	last_xp_at INTEGER NOT NULL DEFAULT 0,
+	updated_at INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (community_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_levels_top ON levels (community_id, xp DESC);
+
+CREATE TABLE IF NOT EXISTS level_configs (
+	community_id INTEGER PRIMARY KEY,
+	announce_channel INTEGER NOT NULL DEFAULT 0,
+	announce INTEGER NOT NULL DEFAULT 1,
+	cooldown_secs INTEGER NOT NULL DEFAULT 60,
+	min_xp INTEGER NOT NULL DEFAULT 15,
+	max_xp INTEGER NOT NULL DEFAULT 25,
+	updated_at INTEGER NOT NULL DEFAULT 0
+);
 `
 
 // Open opens (and creates if needed) the SQLite database at path.
@@ -220,7 +410,61 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("create schema: %w", err)
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate schema: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+// migrate adds columns that are missing in databases created by older versions.
+func migrate(db *sql.DB) error {
+	tables := map[string]map[string]string{
+		"guild_settings": {
+			"log_channels_channel": "INTEGER NOT NULL DEFAULT 0",
+			"log_roles_channel":    "INTEGER NOT NULL DEFAULT 0",
+			"log_voice_channel":    "INTEGER NOT NULL DEFAULT 0",
+			"log_bans_channel":     "INTEGER NOT NULL DEFAULT 0",
+		},
+		"automod_rules": {
+			"alert_channel_id": "INTEGER NOT NULL DEFAULT 0",
+			"custom_message":   "TEXT NOT NULL DEFAULT ''",
+			"exempt_roles":     "TEXT NOT NULL DEFAULT '[]'",
+			"exempt_channels":  "TEXT NOT NULL DEFAULT '[]'",
+		},
+	}
+	for table, columns := range tables {
+		rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+		if err != nil {
+			return err
+		}
+		have := map[string]bool{}
+		for rows.Next() {
+			var cid int
+			var name, typ string
+			var notnull, pk int
+			var dflt any
+			if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+				rows.Close()
+				return err
+			}
+			have[name] = true
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+		for col, def := range columns {
+			if have[col] {
+				continue
+			}
+			if _, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + col + ` ` + def); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Close closes the database.
@@ -253,9 +497,13 @@ type GuildSettings struct {
 	LogLeaveChannel    int64
 	LogNamesChannel    int64
 	LogMessagesChannel int64
+	LogChannelsChannel int64
+	LogRolesChannel    int64
+	LogVoiceChannel    int64
+	LogBansChannel     int64
 }
 
-// ChannelFor returns the configured channel for a log kind (mod, join, leave, names, messages).
+// ChannelFor returns the configured channel for a log kind.
 func (g *GuildSettings) ChannelFor(kind string) int64 {
 	if g == nil {
 		return 0
@@ -271,6 +519,14 @@ func (g *GuildSettings) ChannelFor(kind string) int64 {
 		return g.LogNamesChannel
 	case "messages":
 		return g.LogMessagesChannel
+	case "channels":
+		return g.LogChannelsChannel
+	case "roles":
+		return g.LogRolesChannel
+	case "voice":
+		return g.LogVoiceChannel
+	case "bans":
+		return g.LogBansChannel
 	default:
 		return 0
 	}
@@ -282,14 +538,20 @@ var settingColumns = map[string]string{
 	"leave":    "log_leave_channel",
 	"names":    "log_names_channel",
 	"messages": "log_messages_channel",
+	"channels": "log_channels_channel",
+	"roles":    "log_roles_channel",
+	"voice":    "log_voice_channel",
+	"bans":     "log_bans_channel",
 }
 
 // GetSettings returns the settings of a community (zero values when none are saved).
 func (s *Store) GetSettings(communityID int64) (*GuildSettings, error) {
 	g := &GuildSettings{CommunityID: communityID}
-	err := s.db.QueryRow(`SELECT mod_log_channel, log_join_channel, log_leave_channel, log_names_channel, log_messages_channel
+	err := s.db.QueryRow(`SELECT mod_log_channel, log_join_channel, log_leave_channel, log_names_channel, log_messages_channel,
+		log_channels_channel, log_roles_channel, log_voice_channel, log_bans_channel
 		FROM guild_settings WHERE community_id = ?`, communityID).
-		Scan(&g.ModLogChannel, &g.LogJoinChannel, &g.LogLeaveChannel, &g.LogNamesChannel, &g.LogMessagesChannel)
+		Scan(&g.ModLogChannel, &g.LogJoinChannel, &g.LogLeaveChannel, &g.LogNamesChannel, &g.LogMessagesChannel,
+			&g.LogChannelsChannel, &g.LogRolesChannel, &g.LogVoiceChannel, &g.LogBansChannel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return g, nil
 	}

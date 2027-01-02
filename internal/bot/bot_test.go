@@ -272,6 +272,17 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
+	return newTestEnvConfigured(t, true)
+}
+
+// newTestEnvFresh starts with no modules enabled, like a newly invited bot.
+func newTestEnvFresh(t *testing.T) *testEnv {
+	t.Helper()
+	return newTestEnvConfigured(t, false)
+}
+
+func newTestEnvConfigured(t *testing.T, enableModules bool) *testEnv {
+	t.Helper()
 	f := newFakeMooted(t)
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "test.db")}
 	db, err := store.Open(cfg.DBPath)
@@ -287,6 +298,17 @@ func newTestEnv(t *testing.T) *testEnv {
 	api := mooted.New("test-token", mooted.WithBaseURL(f.srv.URL+"/api/v1"))
 	b := New(cfg, api, db, logger)
 	b.me = &mooted.User{ID: 999, Username: "yagpmb#0001", DisplayName: "YAGPMB", Bot: true}
+	if enableModules {
+		// Tests start with every module enabled, except Leveling which needs its own tests.
+		for _, m := range moduleDefs {
+			if m.Key == "leveling" {
+				continue
+			}
+			if err := db.SetModuleEnabled(1, m.Key, true, 0); err != nil {
+				t.Fatalf("enable test module %s: %v", m.Key, err)
+			}
+		}
+	}
 	return &testEnv{t: t, b: b, f: f, db: db, nextMsg: 1000}
 }
 
@@ -369,17 +391,16 @@ func decodeMap(t *testing.T, c recordedCall) map[string]any {
 
 func TestWarnFlowAndPermissions(t *testing.T) {
 	e := newTestEnv(t)
-	id := e.slash("modlog", 100, map[string]any{"channel": 11}, nil)
+	if err := e.db.SetLogChannel(1, "mod", 11, nowUnix()); err != nil {
+		t.Fatal(err)
+	}
 	settings, err := e.db.GetSettings(1)
 	if err != nil || settings.ModLogChannel != 11 {
 		t.Fatalf("mod log channel = %d, err %v (want 11)", settings.ModLogChannel, err)
 	}
-	if msg := interactionResponse(t, e.f, id).Content; !strings.Contains(msg, "<#11>") {
-		t.Errorf("unexpected modlog reply: %q", msg)
-	}
 	e.f.resetCalls()
 
-	id = e.slash("warn", 100, map[string]any{"user": 2, "reason": "being rude"}, nil)
+	id := e.slash("warn", 100, map[string]any{"user": 2, "reason": "being rude"}, nil)
 	warns, err := e.db.ListWarnings(1, 2)
 	if err != nil || len(warns) != 1 || warns[0].Reason != "being rude" || warns[0].ModeratorID != 100 {
 		t.Fatalf("warnings = %+v, %v", warns, err)
@@ -601,12 +622,12 @@ func TestClean(t *testing.T) {
 
 func TestAutomodWordRule(t *testing.T) {
 	e := newTestEnv(t)
-	id := e.slash("automod", 100, map[string]any{"name": "badwords", "type": "words", "settings": "words=badword threshold=2 window=1h action=mute duration=5m"}, subExtra("add", "automod", "add"))
-	if msg := interactionResponse(t, e.f, id).Content; !strings.Contains(msg, "Added automod rule `badwords`") {
-		t.Fatalf("unexpected automod add reply: %q", msg)
+	rule := &store.AutomodRule{
+		CommunityID: 1, Name: "badwords", Enabled: true, TriggerType: "words",
+		Config: `{"words":["badword"]}`, Threshold: 2, WindowSeconds: 3600,
+		Action: "mute", DurationSeconds: 300, DeleteMessage: true, CreatedAt: nowUnix(),
 	}
-	rule, err := e.db.GetAutomodRuleByName(1, "badwords")
-	if err != nil {
+	if err := e.db.CreateAutomodRule(rule); err != nil {
 		t.Fatalf("rule not saved: %v", err)
 	}
 	if rule.TriggerType != "words" || rule.Threshold != 2 || rule.WindowSeconds != 3600 || rule.Action != "mute" || rule.DurationSeconds != 300 || !rule.DeleteMessage {
@@ -666,12 +687,10 @@ func TestAutomodWordRule(t *testing.T) {
 		t.Errorf("automod sent unexpected replies: %+v", posts)
 	}
 
-	// Rule management and permissions.
-	id = e.slash("automod", 200, nil, subExtra("list", "automod", "list"))
-	if msg := interactionResponse(t, e.f, id).Content; !strings.Contains(msg, "permission") {
-		t.Errorf("expected permission error, got %q", msg)
+	// A disabled rule does not run.
+	if _, err := e.db.SetAutomodRuleEnabled(1, "badwords", false); err != nil {
+		t.Fatal(err)
 	}
-	e.slash("automod", 100, map[string]any{"name": "badwords"}, subExtra("disable", "automod", "disable"))
 	if r, _ := e.db.GetAutomodRuleByName(1, "badwords"); r == nil || r.Enabled {
 		t.Fatalf("rule should be disabled: %+v", r)
 	}
@@ -684,18 +703,16 @@ func TestAutomodWordRule(t *testing.T) {
 
 func TestAutomodSpamRule(t *testing.T) {
 	e := newTestEnv(t)
-	e.slash("automod", 100, map[string]any{"name": "spammer", "type": "spam", "settings": "count=3 seconds=60 threshold=1 action=kick"}, subExtra("add", "automod", "add"))
-	rule, err := e.db.GetAutomodRuleByName(1, "spammer")
-	if err != nil {
+	rule := &store.AutomodRule{
+		CommunityID: 1, Name: "spammer", Enabled: true, TriggerType: "spam",
+		Config: `{"count":3,"seconds":60}`, Threshold: 1, WindowSeconds: 600,
+		Action: "kick", DeleteMessage: true, CreatedAt: nowUnix(),
+	}
+	if err := e.db.CreateAutomodRule(rule); err != nil {
 		t.Fatalf("rule not saved: %v", err)
 	}
 	if rule.TriggerType != "spam" || rule.Action != "kick" || rule.DurationSeconds != 0 || rule.Threshold != 1 || rule.WindowSeconds != 600 {
 		t.Fatalf("rule = %+v", rule)
-	}
-	// The words type needs a words list.
-	id := e.slash("automod", 100, map[string]any{"name": "bad1", "type": "words"}, subExtra("add", "automod", "add"))
-	if msg := interactionResponse(t, e.f, id).Content; !strings.Contains(msg, "needs a list") {
-		t.Errorf("expected words list error, got %q", msg)
 	}
 
 	e.f.resetCalls()
@@ -731,10 +748,14 @@ func TestAutomodSpamRule(t *testing.T) {
 
 func TestAutoroleJoinNameChangeAndLeaveLogs(t *testing.T) {
 	e := newTestEnv(t)
-	e.slash("logs", 100, map[string]any{"type": "join", "channel": 12}, nil)
-	e.slash("logs", 100, map[string]any{"type": "leave", "channel": 12}, nil)
-	e.slash("logs", 100, map[string]any{"type": "names", "channel": 12}, nil)
-	e.slash("autorole", 100, map[string]any{"role": 7}, subExtra("add", "autorole", "add"))
+	for _, kind := range []string{"join", "leave", "names"} {
+		if err := e.db.SetLogChannel(1, kind, 12, nowUnix()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.db.AddAutorole(1, 7, nowUnix()); err != nil {
+		t.Fatal(err)
+	}
 	settings, _ := e.db.GetSettings(1)
 	if settings.LogJoinChannel != 12 || settings.LogLeaveChannel != 12 || settings.LogNamesChannel != 12 {
 		t.Fatalf("log settings = %+v", settings)
@@ -742,15 +763,6 @@ func TestAutoroleJoinNameChangeAndLeaveLogs(t *testing.T) {
 	autos, _ := e.db.ListAutoroles(1)
 	if len(autos) != 1 || autos[0] != 7 {
 		t.Fatalf("autoroles = %v, want [7]", autos)
-	}
-
-	// @everyone must be refused as an autorole.
-	id := e.slash("autorole", 100, map[string]any{"role": 1}, subExtra("add", "autorole", "add"))
-	if msg := interactionResponse(t, e.f, id).Content; !strings.Contains(msg, "@everyone") {
-		t.Errorf("expected @everyone refusal, got %q", msg)
-	}
-	if autos, _ := e.db.ListAutoroles(1); len(autos) != 1 {
-		t.Fatalf("@everyone was added as an autorole: %v", autos)
 	}
 
 	// Join: role is given and the join log embed is posted.
@@ -802,7 +814,9 @@ func TestAutoroleJoinNameChangeAndLeaveLogs(t *testing.T) {
 
 	// Unset a log channel.
 	e.f.resetCalls()
-	e.slash("logs", 100, map[string]any{"type": "join", "off": true}, nil)
+	if err := e.db.SetLogChannel(1, "join", 0, nowUnix()); err != nil {
+		t.Fatal(err)
+	}
 	if settings, _ := e.db.GetSettings(1); settings.LogJoinChannel != 0 || settings.LogNamesChannel != 12 {
 		t.Fatalf("log settings after off = %+v", settings)
 	}
@@ -810,13 +824,15 @@ func TestAutoroleJoinNameChangeAndLeaveLogs(t *testing.T) {
 
 func TestMessageLogsAndCustomCommand(t *testing.T) {
 	e := newTestEnv(t)
-	e.slash("logs", 100, map[string]any{"type": "messages", "channel": 12}, nil)
-	id := e.slash("cc", 100, map[string]any{
-		"type": "startswith", "trigger": "hello",
-		"response": `Hi {{.User.Mention}} from {{.Channel.Name}} on {{.Server.Name}}! args={{join "," .CmdArgs}}`,
-	}, subExtra("add", "cc", "add"))
-	if msg := interactionResponse(t, e.f, id).Content; !strings.Contains(msg, "Added custom command `#1`") {
-		t.Fatalf("unexpected cc add reply: %q", msg)
+	if err := e.db.SetLogChannel(1, "messages", 12, nowUnix()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.AddCustomCommand(&store.CustomCommand{
+		CommunityID: 1, TriggerType: "startswith", TriggerText: "hello",
+		Response: `Hi {{.User.Mention}} from {{.Channel.Name}} on {{.Server.Name}}! args={{join "," .CmdArgs}}`,
+		Enabled:  true, CreatedAt: nowUnix(),
+	}); err != nil {
+		t.Fatal(err)
 	}
 	cmds, _ := e.db.ListCustomCommands(1)
 	if len(cmds) != 1 || cmds[0].TriggerType != "startswith" || cmds[0].TriggerText != "hello" || !cmds[0].Enabled || cmds[0].CaseSensitive {
@@ -882,9 +898,11 @@ func TestMessageLogsAndCustomCommand(t *testing.T) {
 	}
 
 	// Regex custom command with case-sensitive flag, then removal.
-	id = e.slash("cc", 100, map[string]any{"type": "regex_cs", "trigger": `^ping\d+$`, "response": "pong {{.User.Username}}"}, subExtra("add", "cc", "add"))
-	if msg := interactionResponse(t, e.f, id).Content; !strings.Contains(msg, "Added custom command `#2`") {
-		t.Fatalf("unexpected regex cc add reply: %q", msg)
+	if err := e.db.AddCustomCommand(&store.CustomCommand{
+		CommunityID: 1, TriggerType: "regex", TriggerText: `^ping\d+$`, Response: "pong {{.User.Username}}",
+		CaseSensitive: true, Enabled: true, CreatedAt: nowUnix(),
+	}); err != nil {
+		t.Fatal(err)
 	}
 	e.f.resetCalls()
 	e.sendMessage(10, 2, "sam", "ping42")
@@ -897,7 +915,9 @@ func TestMessageLogsAndCustomCommand(t *testing.T) {
 		t.Errorf("case-sensitive regex matched wrong case: %+v", posts)
 	}
 
-	e.slash("cc", 100, map[string]any{"id": 1}, subExtra("remove", "cc", "remove"))
+	if _, err := e.db.DeleteCustomCommand(1, 1); err != nil {
+		t.Fatal(err)
+	}
 	if cmds, _ := e.db.ListCustomCommands(1); len(cmds) != 1 || cmds[0].ID != 2 {
 		t.Fatalf("custom commands after remove = %+v", cmds)
 	}
@@ -1016,7 +1036,9 @@ func TestRunPollsGatewayAndStopsOnCancel(t *testing.T) {
 
 func TestEditAndDeleteLogsWithoutCache(t *testing.T) {
 	e := newTestEnv(t)
-	e.slash("logs", 100, map[string]any{"type": "messages", "channel": 12}, nil)
+	if err := e.db.SetLogChannel(1, "messages", 12, nowUnix()); err != nil {
+		t.Fatal(err)
+	}
 	e.f.resetCalls()
 	// No cached message and no previousContent: the event's own fields must be used.
 	e.event("MESSAGE_UPDATE", map[string]any{

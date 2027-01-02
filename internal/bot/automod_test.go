@@ -28,6 +28,10 @@ func TestEvaluateAutomodText(t *testing.T) {
 		{"normal sentence is fine", "caps", automodConfig{Percent: 70, MinLen: 10}, "Hello there, this is a normal sentence.", 0, false},
 		{"mentions trigger", "mentions", automodConfig{Count: 3}, "hi", 3, true},
 		{"few mentions fine", "mentions", automodConfig{Count: 3}, "hi", 2, false},
+		{"regex matches", "regex", automodConfig{Pattern: `^[A-Z]{4}$`}, "ABCD", 0, true},
+		{"regex no match", "regex", automodConfig{Pattern: `^[A-Z]{4}$`}, "abc", 0, false},
+		{"regex case insensitive", "regex", automodConfig{Pattern: `hello`}, "HELLO", 0, true},
+		{"regex case sensitive", "regex", automodConfig{Pattern: `hello`, CaseSensitive: true}, "HELLO", 0, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

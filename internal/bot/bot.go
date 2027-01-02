@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nebuff/mooted-go"
@@ -26,15 +28,18 @@ type Bot struct {
 	db  *store.Store
 	log *slog.Logger
 
-	runCtx       context.Context
-	me           *mooted.User
-	started      time.Time
-	cursor       int64
-	cache        *Cache
-	messages     *MessageCache
-	spam         *SpamTracker
-	commands     map[string]*Command
-	commandOrder []*Command
+	runCtx         context.Context
+	me             *mooted.User
+	started        time.Time
+	cursor         int64
+	cache          *Cache
+	messages       *MessageCache
+	spam           *SpamTracker
+	commands       map[string]*Command
+	commandOrder   []*Command
+	httpClient     *http.Client
+	triviaMu       sync.Mutex
+	triviaSessions map[int64]*triviaSession
 }
 
 // New builds a Bot with all commands registered.
@@ -43,25 +48,34 @@ func New(cfg *config.Config, api *mooted.Client, db *store.Store, log *slog.Logg
 		log = slog.Default()
 	}
 	b := &Bot{
-		cfg:      cfg,
-		api:      api,
-		db:       db,
-		log:      log,
-		started:  time.Now(),
-		cache:    newCache(api),
-		messages: newMessageCache(5000),
-		spam:     newSpamTracker(),
-		commands: make(map[string]*Command),
+		cfg:            cfg,
+		api:            api,
+		db:             db,
+		log:            log,
+		started:        time.Now(),
+		cache:          newCache(api),
+		messages:       newMessageCache(5000),
+		spam:           newSpamTracker(),
+		commands:       make(map[string]*Command),
+		httpClient:     &http.Client{Timeout: 15 * time.Second},
+		triviaSessions: make(map[int64]*triviaSession),
 	}
 	b.registerHelp()
 	b.registerModeration()
-	b.registerLogging()
-	b.registerAutorole()
-	b.registerReactionRoles()
+	b.registerModerationExtra()
 	b.registerGiveaways()
-	b.registerAutomod()
-	b.registerCustomCommands()
 	b.registerUtility()
+	b.registerReminders()
+	b.registerReputation()
+	b.registerPolls()
+	b.registerCommunityEvents()
+	b.registerTickets()
+	b.registerVerification()
+	b.registerServerStats()
+	b.registerTrivia()
+	b.registerStdCommands()
+	b.registerLeveling()
+	b.registerBulkRole()
 	b.registerGUI()
 	return b
 }
@@ -91,6 +105,9 @@ func (b *Bot) Run(ctx context.Context) error {
 			names = append(names, fmt.Sprintf("%s (%d)", c.Name, c.CommunityID))
 		}
 		b.log.Info("installed communities", "count", len(communities), "communities", strings.Join(names, ", "))
+		for _, c := range communities {
+			b.maybeSendWelcomeDMForCommunity(c.CommunityID)
+		}
 	}
 
 	gateway := b.api.Gateway()
@@ -129,6 +146,9 @@ func (b *Bot) Run(ctx context.Context) error {
 	defer cancel()
 	go b.timedBanLoop(schedCtx)
 	go b.giveawayLoop(schedCtx)
+	go b.reminderLoop(schedCtx)
+	go b.statsLoop(schedCtx)
+	go b.feedLoop(schedCtx)
 
 	return b.pollLoop(ctx, gateway)
 }
@@ -248,6 +268,7 @@ func (b *Bot) handleEvent(ev mooted.Event) {
 		var data mooted.CommunityCreateEvent
 		if json.Unmarshal(ev.Data, &data) == nil && data.CommunityID != 0 {
 			b.cache.InvalidateCommunity(data.CommunityID)
+			b.maybeSendWelcomeDM(data.CommunityID, data.OwnerID, data.Name)
 		}
 	case "COMMUNITY_DELETE":
 		var data mooted.CommunityDeleteEvent
@@ -261,12 +282,18 @@ func (b *Bot) handleEvent(ev mooted.Event) {
 		var data mooted.ChannelEvent
 		if json.Unmarshal(ev.Data, &data) == nil && data.CommunityID != 0 {
 			b.cache.InvalidateChannels(data.CommunityID)
+			b.handleChannelEvent(strings.ToUpper(ev.Type), &data)
 		}
 	case "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE":
 		var data mooted.RoleEvent
 		if json.Unmarshal(ev.Data, &data) == nil && data.CommunityID != 0 {
 			b.cache.InvalidateRoles(data.CommunityID)
+			b.handleRoleEvent(strings.ToUpper(ev.Type), &data)
 		}
+	case "MEMBER_BAN_ADD", "MEMBER_BAN_REMOVE":
+		b.handleBanEvent(ev.Type == "MEMBER_BAN_ADD", ev)
+	case "VOICE_STATE_UPDATE":
+		b.handleVoiceStateUpdate(ev)
 	case "INTERACTION_CREATE":
 		b.handleInteraction(ev)
 	}

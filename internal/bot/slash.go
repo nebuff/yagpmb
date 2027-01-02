@@ -57,7 +57,7 @@ func appCmd(name, description, permission string, options ...mooted.CommandOptio
 
 // slashCommands is the full slash command list. Each name matches a text command.
 func slashCommands() []mooted.Command {
-	return []mooted.Command{
+	return append([]mooted.Command{
 		appCmd("help", "List all commands or show help for one command.", "",
 			opt("command", "Command name to show help for", "string"),
 		),
@@ -119,76 +119,8 @@ func slashCommands() []mooted.Command {
 			opt("only_bots", "Only delete messages from bots", "boolean"),
 			opt("only_attachments", "Only delete messages with attachments", "boolean"),
 		),
-		appCmd("modlog", "Show or set the mod log channel, or show a member's mod actions.", "manageMessages",
-			opt("channel", "Channel for mod log embeds", "channel"),
+		appCmd("modlog", "Show a member's mod actions or recent mod log entries.", "manageMessages",
 			opt("user", "Member whose mod actions to show", "user"),
-			opt("off", "Turn the mod log channel off", "boolean"),
-		),
-		appCmd("logs", "Show logging channels or set one for joins, leaves, names, messages or mods.", "",
-			choices(opt("type", "Which log to set. Leave empty to see all settings.", "string"),
-				ch("join logs", "join"), ch("leave logs", "leave"), ch("name change logs", "names"),
-				ch("message logs", "messages"), ch("mod log", "mod"), ch("all", "all")),
-			opt("channel", "Channel for these logs", "channel"),
-			opt("off", "Turn this log type off", "boolean"),
-		),
-		appCmd("autorole", "Show or change the roles given automatically when someone joins.", "",
-			sub("list", "Show roles given on join"),
-			sub("add", "Give a role when someone joins", req(opt("role", "Role to give on join", "role"))),
-			sub("remove", "Stop giving a role on join", req(opt("role", "Role to stop giving on join", "role"))),
-			sub("clear", "Remove all join roles"),
-		),
-		appCmd("automod", "Manage auto moderation rules for spam, links, invites, words, caps and mentions.", "",
-			sub("list", "List automod rules"),
-			sub("show", "Show one automod rule", req(opt("name", "Rule name", "string"))),
-			sub("add", "Add an automod rule",
-				req(opt("name", "Rule name", "string")),
-				req(choices(opt("type", "What to check", "string"),
-					ch("spam", "spam"), ch("links", "links"), ch("invites", "invites"),
-					ch("words", "words"), ch("caps", "caps"), ch("mentions", "mentions"))),
-				opt("settings", "key=value options, like words=foo,bar threshold=2 action=mute duration=10m", "string"),
-			),
-			sub("remove", "Remove an automod rule", req(opt("name", "Rule name", "string"))),
-			sub("enable", "Turn an automod rule on", req(opt("name", "Rule name", "string"))),
-			sub("disable", "Turn an automod rule off", req(opt("name", "Rule name", "string"))),
-			sub("help", "Show the automod add options"),
-		),
-		appCmd("cc", "Manage custom commands with automatic replies.", "",
-			sub("add", "Add a custom command",
-				req(choices(opt("type", "How the trigger matches", "string"),
-					ch("startswith", "startswith"), ch("contains", "contains"),
-					ch("exact (whole message)", "exact"), ch("regex", "regex"),
-					ch("startswith (case-sensitive)", "startswith_cs"),
-					ch("contains (case-sensitive)", "contains_cs"),
-					ch("exact (case-sensitive)", "exact_cs"),
-					ch("regex (case-sensitive)", "regex_cs"))),
-				req(opt("trigger", "Text to match", "string")),
-				req(opt("response", "Reply text; supports variables like {{.User.Mention}}", "string")),
-			),
-			sub("list", "List custom commands"),
-			sub("remove", "Remove a custom command", req(limit(opt("id", "Custom command ID", "integer"), 1, 1000000000))),
-			sub("help", "Show custom command help and variables"),
-		),
-		appCmd("reactionrole", "Manage reaction role menus: react with an emoji to get a role.", "manageRoles",
-			sub("list", "List reaction role menus"),
-			sub("show", "Show one reaction role menu", req(opt("name", "Menu name", "string"))),
-			sub("create", "Post a new reaction role menu",
-				req(opt("name", "Menu name", "string")),
-				req(opt("channel", "Channel for the menu message", "channel")),
-				req(opt("title", "Embed title", "string")),
-				opt("description", "Text above the role list", "string"),
-				opt("exclusive", "Only one role from this menu at a time", "boolean"),
-			),
-			sub("add", "Add an emoji and role to a menu",
-				req(opt("name", "Menu name", "string")),
-				req(opt("emoji", "Emoji members react with", "string")),
-				req(opt("role", "Role to give", "role")),
-			),
-			sub("remove", "Remove an emoji option from a menu",
-				req(opt("name", "Menu name", "string")),
-				req(opt("emoji", "Emoji to remove", "string")),
-			),
-			sub("delete", "Delete a reaction role menu and its message", req(opt("name", "Menu name", "string"))),
-			sub("help", "Show reaction role help"),
 		),
 		appCmd("giveaway", "Start and manage giveaways with an Enter button and random winners.", "manageMessages",
 			sub("list", "List giveaways"),
@@ -228,7 +160,7 @@ func slashCommands() []mooted.Command {
 				req(opt("role", "Role to take", "role")),
 			),
 		),
-	}
+	}, featureSlashCommands()...)
 }
 
 // ---------------------------------------------------------------------------
@@ -522,161 +454,13 @@ var slashBuilders = map[string]slashArgsBuilder{
 		return args, "", ""
 	},
 	"modlog": func(in *mooted.Interaction) ([]string, string, string) {
-		if optBool(in, "off") {
-			return []string{"off"}, "", ""
-		}
-		if ch, ok := optMention(in, "channel", "<#"); ok {
-			return []string{ch}, "", ""
-		}
 		if user, ok := optMention(in, "user", "<@"); ok {
 			return []string{user}, "", ""
 		}
 		return nil, "", ""
 	},
-	"logs": func(in *mooted.Interaction) ([]string, string, string) {
-		typ := strings.ToLower(strings.TrimSpace(optString(in, "type")))
-		if typ == "" {
-			return nil, "", ""
-		}
-		args := []string{typ}
-		if optBool(in, "off") {
-			return append(args, "off"), "", ""
-		}
-		if ch, ok := optMention(in, "channel", "<#"); ok {
-			return append(args, ch), "", ""
-		}
-		return args, "", ""
-	},
-	"autorole": func(in *mooted.Interaction) ([]string, string, string) {
-		switch sub := interactionSubcommand(in); sub {
-		case "", "list":
-			return []string{"list"}, "", ""
-		case "add", "remove":
-			role, ok := optMention(in, "role", "<@&")
-			if !ok {
-				return nil, "", "Choose a role."
-			}
-			return []string{sub, role}, "", ""
-		case "clear":
-			return []string{"clear"}, "", ""
-		default:
-			return nil, "", "Unknown autorole subcommand."
-		}
-	},
-	"automod": func(in *mooted.Interaction) ([]string, string, string) {
-		switch sub := interactionSubcommand(in); sub {
-		case "", "list":
-			return []string{"list"}, "", ""
-		case "help":
-			return []string{"help"}, "", ""
-		case "show", "remove", "enable", "disable":
-			name := strings.TrimSpace(optString(in, "name"))
-			if name == "" {
-				return nil, "", "Give the rule name."
-			}
-			return []string{sub, name}, "", ""
-		case "add":
-			name := strings.TrimSpace(optString(in, "name"))
-			typ := strings.TrimSpace(optString(in, "type"))
-			if name == "" || typ == "" {
-				return nil, "", "Give a rule name and a type."
-			}
-			args := []string{"add", name, typ}
-			if settings := strings.TrimSpace(optString(in, "settings")); settings != "" {
-				args = append(args, splitArgs(settings)...)
-			}
-			return args, "", ""
-		default:
-			return nil, "", "Unknown automod subcommand."
-		}
-	},
 	"gui": func(in *mooted.Interaction) ([]string, string, string) {
 		return nil, "", ""
-	},
-	"cc": func(in *mooted.Interaction) ([]string, string, string) {
-		switch sub := interactionSubcommand(in); sub {
-		case "", "help":
-			return []string{"help"}, "", ""
-		case "list":
-			return []string{"list"}, "", ""
-		case "remove":
-			id, ok := optInt(in, "id")
-			if !ok || id < 1 {
-				return nil, "", "Give the custom command ID."
-			}
-			return []string{"remove", strconv.Itoa(id)}, "", ""
-		case "add":
-			typ := strings.ToLower(strings.TrimSpace(optString(in, "type")))
-			trigger := strings.TrimSpace(optString(in, "trigger"))
-			response := strings.TrimSpace(optString(in, "response"))
-			if typ == "" || trigger == "" || response == "" {
-				return nil, "", "Give a trigger type, a trigger and a response."
-			}
-			caseSensitive := false
-			if strings.HasSuffix(typ, "_cs") {
-				caseSensitive = true
-				typ = strings.TrimSuffix(typ, "_cs")
-			}
-			switch typ {
-			case "startswith", "contains", "exact", "regex":
-			default:
-				return nil, "", "Trigger type must be startswith, contains, exact or regex."
-			}
-			var spec strings.Builder
-			spec.WriteString("add ")
-			if caseSensitive {
-				spec.WriteString("-cs ")
-			}
-			spec.WriteString(typ + " " + trigger + " | " + response)
-			rest := spec.String()
-			return splitArgs(rest), rest, ""
-		default:
-			return nil, "", "Unknown cc subcommand."
-		}
-	},
-	"reactionrole": func(in *mooted.Interaction) ([]string, string, string) {
-		switch sub := interactionSubcommand(in); sub {
-		case "", "list":
-			return []string{"list"}, "", ""
-		case "help":
-			return []string{"help"}, "", ""
-		case "show", "delete":
-			name := strings.TrimSpace(optString(in, "name"))
-			if name == "" {
-				return nil, "", "Give the menu name."
-			}
-			return []string{sub, name}, "", ""
-		case "create":
-			name := strings.TrimSpace(optString(in, "name"))
-			channel, ok := optMention(in, "channel", "<#")
-			title := strings.TrimSpace(optString(in, "title"))
-			if name == "" || !ok || title == "" {
-				return nil, "", "Give a menu name, a channel and a title."
-			}
-			desc := strings.TrimSpace(optString(in, "description"))
-			exclusive := "off"
-			if optBool(in, "exclusive") {
-				exclusive = "on"
-			}
-			return []string{"create", name, channel, title, desc, exclusive}, "", ""
-		case "add":
-			name := strings.TrimSpace(optString(in, "name"))
-			emoji := strings.TrimSpace(optString(in, "emoji"))
-			role, ok := optMention(in, "role", "<@&")
-			if name == "" || emoji == "" || !ok {
-				return nil, "", "Give a menu name, an emoji and a role."
-			}
-			return []string{"add", name, emoji, role}, "", ""
-		case "remove":
-			name := strings.TrimSpace(optString(in, "name"))
-			emoji := strings.TrimSpace(optString(in, "emoji"))
-			if name == "" || emoji == "" {
-				return nil, "", "Give a menu name and an emoji."
-			}
-			return []string{"remove", name, emoji}, "", ""
-		default:
-			return nil, "", "Unknown reactionrole subcommand."
-		}
 	},
 	"giveaway": func(in *mooted.Interaction) ([]string, string, string) {
 		switch sub := interactionSubcommand(in); sub {
@@ -827,6 +611,10 @@ func (b *Bot) handleInteraction(ev mooted.Event) {
 		command:     cmd,
 		interaction: &in,
 	}
+	if cmd.Module != "" && !b.moduleActive(c.CommunityID, cmd.Module) {
+		b.reply(c, "The **"+moduleLabel(cmd.Module)+"** module is disabled. Open `/gui` and turn it on.")
+		return
+	}
 	if len(cmd.Permissions) > 0 {
 		allow, err := b.hasPermission(c.CommunityID, c.Author.ID, cmd.Permissions...)
 		if err != nil {
@@ -938,9 +726,9 @@ func (b *Bot) slashFullHelp() string {
 	for _, d := range defs {
 		byName[d.Name] = d
 	}
-	categories := []string{"Moderation", "Logging", "Autorole", "Reaction roles", "Giveaways", "Automod", "Custom commands", "Roles", "Utility", "General"}
+	categories := []string{"Moderation", "Logging", "Autorole", "Reaction roles", "Giveaways", "Automod", "Custom commands", "Roles", "Utility", "Reminders", "Reputation", "Polls", "Events", "Tickets", "Verification", "Voice roles", "Leveling", "Server stats", "Feeds", "Trivia", "Fun", "General"}
 	var out strings.Builder
-	out.WriteString("**YAGPMB slash commands**\nType `/` in a channel to pick a command.\n")
+	out.WriteString("**YAGPMB slash commands**\nType `/` in a channel to pick a command. Use `/help <command>` for details.\n")
 	for _, cat := range categories {
 		printed := false
 		for _, cmd := range b.commandOrder {
@@ -955,11 +743,15 @@ func (b *Bot) slashFullHelp() string {
 				fmt.Fprintf(&out, "\n**%s**\n", cat)
 				printed = true
 			}
-			fmt.Fprintf(&out, "`%s` — %s\n", slashUsage(&def), cmd.Description)
+			fmt.Fprintf(&out, "`%s`\n", slashUsage(&def))
 		}
 	}
-	out.WriteString("\nUse `/help <command>` for details on one command.")
-	return truncate(out.String(), 4000)
+	footer := "\nUse `/help <command>` for details on one command."
+	body := out.String()
+	if len([]rune(body))+len([]rune(footer)) > 4000 {
+		body = string([]rune(body)[:4000-len([]rune(footer))])
+	}
+	return body + footer
 }
 
 func (b *Bot) slashCommandHelp(cmd *Command) string {

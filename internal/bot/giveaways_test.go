@@ -494,8 +494,8 @@ func TestGUIGiveawaysFlow(t *testing.T) {
 	if findComponent(resp, "gui:giveaways") == nil {
 		t.Fatal("home panel is missing the Giveaways button")
 	}
-	if fields := giveawayEmbedFieldMap(resp.Embeds[0]); fields["Giveaways"] != "none" {
-		t.Fatalf("Giveaways summary = %q, want none", fields["Giveaways"])
+	if fields := giveawayEmbedFieldMap(resp.Embeds[0]); fields["Giveaways"] != "Enabled" {
+		t.Fatalf("Giveaways summary = %q, want enabled", fields["Giveaways"])
 	}
 
 	// Empty list offers Start giveaway and Back.
@@ -574,10 +574,10 @@ func TestGUIGiveawaysFlow(t *testing.T) {
 		t.Fatalf("stored giveaway = %+v, %v", g, err)
 	}
 
-	// Home summary counts the active giveaway.
+	// Home shows the module status.
 	resp = interactionResponse(t, e.f, e.component(100, "gui:home"))
-	if fields := giveawayEmbedFieldMap(resp.Embeds[0]); fields["Giveaways"] != "1 active" {
-		t.Fatalf("Giveaways summary = %q, want 1 active", fields["Giveaways"])
+	if fields := giveawayEmbedFieldMap(resp.Embeds[0]); fields["Giveaways"] != "Enabled" {
+		t.Fatalf("Giveaways summary = %q, want enabled", fields["Giveaways"])
 	}
 
 	// Open the giveaway: active giveaways offer End now, Delete and Back.

@@ -720,6 +720,9 @@ func (b *Bot) processDueGiveaways() {
 	}
 	for i := range due {
 		g := &due[i]
+		if !b.moduleActive(g.CommunityID, "giveaways") {
+			continue
+		}
 		_, _, errMsg, warning, err := b.finishGiveaway(g, now)
 		if err != nil {
 			b.log.Warn("could not end due giveaway", "community_id", g.CommunityID, "giveaway_id", g.ID, "err", err)
@@ -739,6 +742,10 @@ func (b *Bot) processDueGiveaways() {
 // Component interactions (Enter button)
 
 func (b *Bot) handleGiveawayComponent(in *mooted.Interaction) {
+	if !b.moduleActive(interactionCommunityID(in), "giveaways") {
+		b.respondInteraction(in, "The Giveaways module is disabled. Ask a manager to turn it on in `/gui`.")
+		return
+	}
 	rest := strings.TrimPrefix(in.CustomID, giveawayPrefix)
 	action, arg, _ := strings.Cut(rest, ":")
 	switch action {

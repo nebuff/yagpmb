@@ -201,7 +201,7 @@ func (b *Bot) logModAction(communityID int64, action string, targetID int64, tar
 		b.log.Warn("could not read settings for mod log", "err", err)
 		return entry.ID
 	}
-	if settings.ModLogChannel == 0 {
+	if settings.ModLogChannel == 0 || !b.moduleActive(communityID, "logging") {
 		return entry.ID
 	}
 	if err := b.sendEmbed(settings.ModLogChannel, b.modLogEmbed(entry)); err != nil {
@@ -939,7 +939,7 @@ func (b *Bot) cmdModlog(c *CmdCtx) error {
 		if settings.ModLogChannel != 0 {
 			fmt.Fprintf(&sb, "Mod log channel: %s\n", mentionChannel(settings.ModLogChannel))
 		} else {
-			sb.WriteString("Mod log channel: not set. Use `/modlog channel:<#channel>`.\n")
+			sb.WriteString("Mod log channel: not set. Open `/gui` and choose Logging to set it.\n")
 		}
 		if len(entries) == 0 {
 			sb.WriteString("No mod log entries yet.")
@@ -954,34 +954,13 @@ func (b *Bot) cmdModlog(c *CmdCtx) error {
 	}
 
 	arg := c.Args[0]
-	lower := strings.ToLower(arg)
-	if lower == "off" || lower == "none" || lower == "disable" || lower == "disabled" {
-		if err := b.db.SetLogChannel(c.CommunityID, "mod", 0, time.Now().Unix()); err != nil {
-			return err
-		}
-		b.reply(c, "Mod log channel disabled.")
-		return nil
-	}
 	if strings.HasPrefix(arg, "<@") && !strings.HasPrefix(arg, "<@&") {
 		return b.showModlogForUser(c, arg)
-	}
-	if arg == "-" {
-		b.reply(c, "Usage: `"+slashUsageFor("modlog")+"`")
-		return nil
-	}
-
-	ch, err := b.findTextChannel(c.CommunityID, arg)
-	if err == nil {
-		if err := b.db.SetLogChannel(c.CommunityID, "mod", ch.ID, time.Now().Unix()); err != nil {
-			return err
-		}
-		b.reply(c, fmt.Sprintf("Mod log channel set to %s.", mentionChannel(ch.ID)))
-		return nil
 	}
 	if isDigits(arg) {
 		return b.showModlogForUserID(c, arg)
 	}
-	b.reply(c, "❌ "+err.Error())
+	b.reply(c, "Usage: `/modlog [user]`. Set the mod log channel in `/gui` under Logging.")
 	return nil
 }
 

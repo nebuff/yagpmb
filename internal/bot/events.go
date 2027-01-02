@@ -33,6 +33,11 @@ func (b *Bot) handleMessageCreate(ev mooted.Event) {
 	if err := b.db.RememberUser(msg.CommunityID, msg.Author.ID, msg.Author.Username, msg.Author.DisplayName, now.Unix()); err != nil {
 		b.log.Debug("could not remember user names", "err", err)
 	}
+	if b.moduleActive(msg.CommunityID, "serverstats") {
+		if err := b.db.BumpMessageStat(msg.CommunityID, now.UTC().Format("2006-01-02")); err != nil {
+			b.log.Debug("could not bump message stat", "err", err)
+		}
+	}
 
 	b.messages.Put(cachedMessage{
 		ID:          msg.ID,
@@ -43,10 +48,16 @@ func (b *Bot) handleMessageCreate(ev mooted.Event) {
 	})
 	b.spam.Record(spamKey(msg.CommunityID, msg.ChannelID, msg.Author.ID), msg.Content, now)
 
+	// Trivia answers are handled before automod and custom commands.
+	if b.handleTriviaAnswer(&msg) {
+		return
+	}
+
 	// Auto moderation first: a rule may delete the message and punish the author.
 	if b.handleAutomod(&msg, now) {
 		return
 	}
+	b.trackLevelingMessage(&msg, now)
 	if msg.Content == "" {
 		return
 	}
@@ -189,6 +200,17 @@ func (b *Bot) handleMessageDelete(ev mooted.Event) {
 	if content == "" && hasOld {
 		content = old.Content
 	}
+	if err := b.db.AddDeletedMessage(&store.DeletedMessage{
+		CommunityID: data.CommunityID,
+		ChannelID:   data.ChannelID,
+		MessageID:   msgID,
+		AuthorID:    author.ID,
+		AuthorName:  author.Name(),
+		Content:     content,
+		DeletedAt:   nowUnix(),
+	}); err != nil {
+		b.log.Debug("could not save deleted message", "err", err)
+	}
 	b.logMessageDelete(data.CommunityID, data.ChannelID, msgID, author, content)
 }
 
@@ -232,6 +254,13 @@ func (b *Bot) handleMemberAdd(ev mooted.Event) {
 		if err := b.db.RememberNickname(data.CommunityID, data.UserID, nickname, now); err != nil {
 			b.log.Debug("could not remember nickname", "err", err)
 		}
+	}
+	if hasUser {
+		_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "username", user.Username, now)
+		_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "display", user.DisplayName, now)
+	}
+	if hasNickname && nickname != "" {
+		_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "nickname", nickname, now)
 	}
 
 	var userPtr *mooted.User
@@ -303,9 +332,13 @@ func (b *Bot) handleMemberUpdate(ev mooted.Event) {
 
 	if old != nil && userKnown {
 		if username != "" && old.Username != "" && username != old.Username {
+			_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "username", old.Username, now)
+			_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "username", username, now)
 			b.logNameChange(data.CommunityID, data.UserID, usernameOrEmpty(old.Username), "Username", old.Username, username)
 		}
 		if displayName != "" && old.DisplayName != "" && displayName != old.DisplayName {
+			_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "display", old.DisplayName, now)
+			_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "display", displayName, now)
 			b.logNameChange(data.CommunityID, data.UserID, old.Username, "Display name", old.DisplayName, displayName)
 		}
 	}
@@ -328,6 +361,12 @@ func (b *Bot) handleMemberUpdate(ev mooted.Event) {
 			shownNew := newNick
 			if shownNew == "" {
 				shownNew = "(none)"
+			}
+			if old.Nickname != "" {
+				_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "nickname", old.Nickname, now)
+			}
+			if newNick != "" {
+				_ = b.db.AddMemberHistory(data.CommunityID, data.UserID, "nickname", newNick, now)
 			}
 			b.logNameChange(data.CommunityID, data.UserID, usernameOrEmpty(old.Username), "Nickname", shownOld, shownNew)
 		}

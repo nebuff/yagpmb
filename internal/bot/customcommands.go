@@ -27,7 +27,7 @@ func (b *Bot) registerCustomCommands() {
 func customCommandHelp() string {
 	return "**Custom commands**\n" +
 		"`/cc add type:<type> trigger:<trigger> response:<response>`\n" +
-		"Types: `startswith`, `contains`, `exact`, `regex`. Pick a case-sensitive type to make the trigger case-sensitive (default ignores case).\n" +
+		"Types: `command` (message starts with -trigger), `startswith`, `contains`, `exact`, `regex`. Pick a case-sensitive type to make the trigger case-sensitive (default ignores case).\n" +
 		"Example: `/cc add type:startswith trigger:hello response:Hi {{.User.Mention}}, welcome to {{.Server.Name}}!`\n" +
 		"`/cc list` — lists commands with their IDs\n" +
 		"`/cc remove id:<id>` — deletes a command\n\n" +
@@ -128,8 +128,10 @@ func (b *Bot) addCustomCommand(c *CmdCtx) error {
 		triggerType = "exact"
 	case "regex", "regexp":
 		triggerType = "regex"
+	case "command", "cmd":
+		triggerType = "command"
 	default:
-		b.reply(c, "❌ Trigger type must be startswith, contains, exact or regex.")
+		b.reply(c, "❌ Trigger type must be command, startswith, contains, exact or regex.")
 		return nil
 	}
 
@@ -163,9 +165,15 @@ func validateCustomCommand(triggerType, triggerText, response string, caseSensit
 	trig = strings.TrimSpace(triggerText)
 	resp = strings.TrimSpace(response)
 	switch typ {
-	case "startswith", "contains", "exact", "regex":
+	case "command", "startswith", "contains", "exact", "regex":
 	default:
-		return "", "", "", "Trigger type must be startswith, contains, exact or regex."
+		return "", "", "", "Trigger type must be command, startswith, contains, exact or regex."
+	}
+	if typ == "command" {
+		trig = strings.TrimSpace(strings.TrimPrefix(trig, "-"))
+		if strings.ContainsAny(trig, " \t\n\r") {
+			return "", "", "", "A command trigger cannot contain spaces."
+		}
 	}
 	if trig == "" {
 		return "", "", "", "The trigger cannot be empty."
@@ -234,14 +242,16 @@ func triggerPriority(triggerType string) int {
 	switch triggerType {
 	case "exact":
 		return 0
-	case "startswith":
+	case "command":
 		return 1
-	case "contains":
+	case "startswith":
 		return 2
-	case "regex":
+	case "contains":
 		return 3
+	case "regex":
+		return 4
 	}
-	return 4
+	return 5
 }
 
 // matchCustomTrigger checks one trigger against the message content.
@@ -257,6 +267,14 @@ func matchCustomTrigger(cc *store.CustomCommand, content string) (matched bool, 
 		needle = strings.ToLower(trigger)
 	}
 	switch cc.TriggerType {
+	case "command":
+		prefix := "-" + needle
+		if strings.HasPrefix(hay, prefix) {
+			end := len(prefix)
+			if end == len(content) || content[end] == ' ' || content[end] == '\t' || content[end] == '\n' {
+				return true, strings.TrimSpace(content[end:]), strings.TrimSpace(content[:end])
+			}
+		}
 	case "startswith":
 		if strings.HasPrefix(hay, needle) {
 			end := len(trigger)
@@ -402,6 +420,9 @@ func (b *Bot) templateData(msg *mooted.Message, cmdText, stripped string) map[st
 
 // runCustomCommands runs the best matching custom command for a message, if any.
 func (b *Bot) runCustomCommands(msg *mooted.Message) {
+	if !b.moduleActive(msg.CommunityID, "customcommands") {
+		return
+	}
 	cmds, err := b.db.ListCustomCommands(msg.CommunityID)
 	if err != nil {
 		b.log.Warn("could not load custom commands", "community_id", msg.CommunityID, "err", err)

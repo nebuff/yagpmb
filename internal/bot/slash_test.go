@@ -231,54 +231,7 @@ func TestSlashArgumentBuilders(t *testing.T) {
 		}, wantArgs: []string{"2", "<@2>", "-r", "spam", "-i", "-im", "-ma", "1h", "-minage", "10m", "-nopin", "-bots", "-a"}},
 		{name: "clean count out of range", command: "clean", opts: map[string]any{"count": 101}, wantErr: true},
 		{name: "modlog none", command: "modlog"},
-		{name: "modlog channel", command: "modlog", opts: map[string]any{"channel": 11}, wantArgs: []string{"<#11>"}},
 		{name: "modlog user", command: "modlog", opts: map[string]any{"user": 2}, wantArgs: []string{"<@2>"}},
-		{name: "modlog off wins", command: "modlog", opts: map[string]any{"off": true, "channel": 11}, wantArgs: []string{"off"}},
-		{name: "logs none", command: "logs"},
-		{name: "logs set channel", command: "logs", opts: map[string]any{"type": "messages", "channel": 12}, wantArgs: []string{"messages", "<#12>"}},
-		{name: "logs off", command: "logs", opts: map[string]any{"type": "join", "off": true}, wantArgs: []string{"join", "off"}},
-		{name: "logs type only", command: "logs", opts: map[string]any{"type": "join"}, wantArgs: []string{"join"}},
-		{name: "autorole default", command: "autorole", wantArgs: []string{"list"}},
-		{name: "autorole list", command: "autorole", sub: "list", wantArgs: []string{"list"}},
-		{name: "autorole add", command: "autorole", sub: "add", opts: map[string]any{"role": 7}, wantArgs: []string{"add", "<@&7>"}},
-		{name: "autorole remove via commandPath", command: "autorole", path: []string{"autorole", "remove"}, opts: map[string]any{"role": 7}, wantArgs: []string{"remove", "<@&7>"}},
-		{name: "autorole add missing role", command: "autorole", sub: "add", wantErr: true},
-		{name: "autorole clear", command: "autorole", sub: "clear", wantArgs: []string{"clear"}},
-		{name: "automod list", command: "automod", sub: "list", wantArgs: []string{"list"}},
-		{name: "automod help", command: "automod", sub: "help", wantArgs: []string{"help"}},
-		{name: "automod show", command: "automod", sub: "show", opts: map[string]any{"name": "badwords"}, wantArgs: []string{"show", "badwords"}},
-		{name: "automod add", command: "automod", sub: "add", opts: map[string]any{
-			"name": "badwords", "type": "words", "settings": "words=foo,bar threshold=2 action=mute duration=10m",
-		}, wantArgs: []string{"add", "badwords", "words", "words=foo,bar", "threshold=2", "action=mute", "duration=10m"}},
-		{name: "automod add nested options", command: "automod", sub: "add", opts: map[string]any{
-			"add": map[string]any{"name": "x", "type": "spam", "settings": "count=3 seconds=30"},
-		}, wantArgs: []string{"add", "x", "spam", "count=3", "seconds=30"}},
-		{name: "automod enable", command: "automod", sub: "enable", opts: map[string]any{"name": "badwords"}, wantArgs: []string{"enable", "badwords"}},
-		{name: "automod remove missing name", command: "automod", sub: "remove", wantErr: true},
-		{name: "cc add", command: "cc", sub: "add", opts: map[string]any{"type": "startswith", "trigger": "hello", "response": "Hi {{.User.Mention}}!"},
-			wantRest: "add startswith hello | Hi {{.User.Mention}}!"},
-		{name: "cc add case-sensitive", command: "cc", sub: "add", opts: map[string]any{"type": "exact_cs", "trigger": "Ping", "response": "pong"},
-			wantRest: "add -cs exact Ping | pong"},
-		{name: "cc add bad type", command: "cc", sub: "add", opts: map[string]any{"type": "glob", "trigger": "x", "response": "y"}, wantErr: true},
-		{name: "cc list", command: "cc", sub: "list", wantArgs: []string{"list"}},
-		{name: "cc help", command: "cc", sub: "help", wantArgs: []string{"help"}},
-		{name: "cc remove", command: "cc", sub: "remove", opts: map[string]any{"id": 3}, wantArgs: []string{"remove", "3"}},
-		{name: "cc remove bad id", command: "cc", sub: "remove", opts: map[string]any{"id": 0}, wantErr: true},
-		{name: "reactionrole default", command: "reactionrole", wantArgs: []string{"list"}},
-		{name: "reactionrole help", command: "reactionrole", sub: "help", wantArgs: []string{"help"}},
-		{name: "reactionrole create full", command: "reactionrole", sub: "create", opts: map[string]any{"name": "roles", "channel": 10, "title": "Pick roles", "description": "Choose", "exclusive": true},
-			wantArgs: []string{"create", "roles", "<#10>", "Pick roles", "Choose", "on"}},
-		{name: "reactionrole create minimal", command: "reactionrole", sub: "create", opts: map[string]any{"name": "roles", "channel": 10, "title": "Pick roles"},
-			wantArgs: []string{"create", "roles", "<#10>", "Pick roles", "", "off"}},
-		{name: "reactionrole create missing title", command: "reactionrole", sub: "create", opts: map[string]any{"name": "roles", "channel": 10}, wantErr: true},
-		{name: "reactionrole add", command: "reactionrole", sub: "add", opts: map[string]any{"name": "roles", "emoji": "👍", "role": 7},
-			wantArgs: []string{"add", "roles", "👍", "<@&7>"}},
-		{name: "reactionrole add missing emoji", command: "reactionrole", sub: "add", opts: map[string]any{"name": "roles", "role": 7}, wantErr: true},
-		{name: "reactionrole remove", command: "reactionrole", sub: "remove", opts: map[string]any{"name": "roles", "emoji": "👍"},
-			wantArgs: []string{"remove", "roles", "👍"}},
-		{name: "reactionrole remove missing emoji", command: "reactionrole", sub: "remove", opts: map[string]any{"name": "roles"}, wantErr: true},
-		{name: "reactionrole show", command: "reactionrole", sub: "show", opts: map[string]any{"name": "roles"}, wantArgs: []string{"show", "roles"}},
-		{name: "reactionrole delete", command: "reactionrole", sub: "delete", opts: map[string]any{"name": "roles"}, wantArgs: []string{"delete", "roles"}},
 		{name: "ping", command: "ping"},
 		{name: "userinfo none", command: "userinfo"},
 		{name: "userinfo user", command: "userinfo", opts: map[string]any{"user": 2}, wantArgs: []string{"<@2>"}},
@@ -343,8 +296,7 @@ func TestSlashHelp(t *testing.T) {
 	}
 	for _, want := range []string{
 		"YAGPMB slash commands", "/ban <user> [duration] [delete_days] [reason]",
-		"/clean <count>", "/automod <list|show|add|remove|enable|disable|help>",
-		"/cc <add|list|remove|help>", "/autorole <list|add|remove|clear>", "/help <command>",
+		"/clean <count>", "/ping", "/serverinfo", "/rep <give|take|leaderboard|log>", "/help [command]",
 	} {
 		if !strings.Contains(resp.Content, want) {
 			t.Errorf("/help output missing %q:\n%s", want, resp.Content)
@@ -367,11 +319,11 @@ func TestSlashHelp(t *testing.T) {
 		}
 	}
 
-	id = e.slash("help", 200, map[string]any{"command": "automod"}, nil)
-	resp = interactionResponse(t, e.f, id)
-	for _, want := range []string{"/automod <list|show|add|remove|enable|disable|help>", "automod add <name> <type> [settings]", "**Needs permission:** manageMessages or manageCommunity"} {
-		if !strings.Contains(resp.Content, want) {
-			t.Errorf("/help automod missing %q:\n%s", want, resp.Content)
+	// Removed configuration commands have no help page.
+	for _, removed := range []string{"automod", "logs", "autorole", "cc", "reactionrole", "voicerole", "feed"} {
+		id = e.slash("help", 200, map[string]any{"command": removed}, nil)
+		if resp = interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Unknown command") {
+			t.Errorf("/help %s = %q, want Unknown command", removed, resp.Content)
 		}
 	}
 
@@ -545,181 +497,66 @@ func TestSlashModerationCommands(t *testing.T) {
 	}
 }
 
-func TestSlashLoggingAutoroleAutomod(t *testing.T) {
+func TestRemovedConfigSlashCommands(t *testing.T) {
 	e := newTestEnv(t)
 
-	// /logs
-	id := e.slash("logs", 200, map[string]any{"type": "messages", "channel": 12}, nil)
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "permission") {
-		t.Errorf("expected permission error for /logs, got %q", resp.Content)
-	}
-	id = e.slash("logs", 100, map[string]any{"type": "messages", "channel": 12}, nil)
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Message logs set to <#12>") {
-		t.Errorf("unexpected /logs reply: %q", resp.Content)
-	}
-	if settings, _ := e.db.GetSettings(1); settings.LogMessagesChannel != 12 {
-		t.Fatalf("log settings = %+v", settings)
-	}
-	id = e.slash("logs", 100, nil, nil)
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Message logs: <#12>") {
-		t.Errorf("unexpected /logs show reply: %q", resp.Content)
-	}
-	id = e.slash("logs", 100, map[string]any{"type": "messages", "off": true}, nil)
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Message logs disabled.") {
-		t.Errorf("unexpected /logs off reply: %q", resp.Content)
-	}
-	if settings, _ := e.db.GetSettings(1); settings.LogMessagesChannel != 0 {
-		t.Fatalf("log settings after off = %+v", settings)
+	// Whole configuration commands were removed and answer Unknown command.
+	for _, name := range []string{"automod", "logs", "autorole", "cc", "reactionrole", "voicerole", "feed"} {
+		id := e.slash(name, 100, nil, nil)
+		resp := interactionResponse(t, e.f, id)
+		if !strings.Contains(resp.Content, "Unknown command") {
+			t.Errorf("/%s reply = %q, want Unknown command", name, resp.Content)
+		}
 	}
 
-	// /autorole
-	id = e.slash("autorole", 100, map[string]any{"role": 7}, subExtra("add", "autorole", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Added autorole") {
-		t.Fatalf("unexpected /autorole add reply: %q", resp.Content)
+	// Removed configuration subcommands are refused by their old commands.
+	cases := []struct {
+		command string
+		sub     string
+	}{
+		{"ticket", "setup"}, {"ticket", "panel"}, {"ticket", "adminsonly"},
+		{"verify", "setup"}, {"verify", "panel"}, {"verify", "disable"},
+		{"stats", "list"}, {"stats", "add"}, {"stats", "remove"}, {"stats", "refresh"},
+		{"level", "reset"}, {"rep", "settings"},
 	}
-	if autos, _ := e.db.ListAutoroles(1); len(autos) != 1 || autos[0] != 7 {
-		t.Fatalf("autoroles = %v, want [7]", autos)
-	}
-	id = e.slash("autorole", 100, map[string]any{"role": 1}, subExtra("add", "autorole", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "@everyone") {
-		t.Errorf("expected @everyone refusal, got %q", resp.Content)
-	}
-	id = e.slash("autorole", 100, nil, subExtra("list", "autorole", "list"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Member") || !strings.Contains(resp.Content, "<@&7>") {
-		t.Errorf("unexpected /autorole list reply: %q", resp.Content)
-	}
-	id = e.slash("autorole", 100, map[string]any{"role": 7}, subExtra("remove", "autorole", "remove"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Removed autorole") {
-		t.Errorf("unexpected /autorole remove reply: %q", resp.Content)
-	}
-	if autos, _ := e.db.ListAutoroles(1); len(autos) != 0 {
-		t.Fatalf("autoroles after remove = %v", autos)
-	}
-	id = e.slash("automod", 100, map[string]any{
-		"name": "badwords", "type": "words", "settings": "words=badword threshold=2 window=1h action=mute duration=5m",
-	}, subExtra("add", "automod", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Added automod rule `badwords`") {
-		t.Fatalf("unexpected /automod add reply: %q", resp.Content)
-	}
-	rule, err := e.db.GetAutomodRuleByName(1, "badwords")
-	if err != nil {
-		t.Fatalf("rule not saved: %v", err)
-	}
-	if rule.TriggerType != "words" || rule.Threshold != 2 || rule.WindowSeconds != 3600 || rule.Action != "mute" || rule.DurationSeconds != 300 || !rule.DeleteMessage {
-		t.Fatalf("rule = %+v", rule)
-	}
-
-	// /automod add without the required words list is refused by the handler.
-	id = e.slash("automod", 100, map[string]any{"name": "bad1", "type": "words"}, subExtra("add", "automod", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "needs a list") {
-		t.Errorf("expected words list error, got %q", resp.Content)
-	}
-
-	id = e.slash("automod", 100, nil, subExtra("disable", "automod", "disable"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Give the rule name") {
-		t.Errorf("unexpected /automod disable without name reply: %q", resp.Content)
-	}
-	id = e.slash("automod", 100, map[string]any{"name": "badwords"}, subExtra("disable", "automod", "disable"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Disabled automod rule `badwords`") {
-		t.Errorf("unexpected /automod disable reply: %q", resp.Content)
-	}
-	if r, _ := e.db.GetAutomodRuleByName(1, "badwords"); r == nil || r.Enabled {
-		t.Fatalf("rule should be disabled: %+v", r)
-	}
-	id = e.slash("automod", 100, nil, subExtra("list", "automod", "list"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "badwords") || !strings.Contains(resp.Content, "[off]") {
-		t.Errorf("unexpected /automod list reply: %q", resp.Content)
-	}
-	id = e.slash("automod", 100, map[string]any{"name": "badwords"}, subExtra("show", "automod", "show"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "bad words") || !strings.Contains(resp.Content, "Trigger:") {
-		t.Errorf("unexpected /automod show reply: %q", resp.Content)
-	}
-	id = e.slash("automod", 100, map[string]any{"name": "badwords"}, subExtra("remove", "automod", "remove"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Removed automod rule `badwords`") {
-		t.Errorf("unexpected /automod remove reply: %q", resp.Content)
-	}
-	id = e.slash("automod", 100, nil, subExtra("help", "automod", "help"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Auto moderation") {
-		t.Errorf("unexpected /automod help reply: %q", resp.Content)
+	for _, tc := range cases {
+		id := e.slash(tc.command, 100, nil, subExtra(tc.sub, tc.command, tc.sub))
+		resp := interactionResponse(t, e.f, id)
+		if !strings.Contains(resp.Content, "Unknown") {
+			t.Errorf("/%s %s reply = %q, want Unknown", tc.command, tc.sub, resp.Content)
+		}
 	}
 }
 
 func TestSlashCustomCommandsAndClean(t *testing.T) {
 	e := newTestEnv(t)
 
-	// /cc add through typed options, then trigger the custom command.
-	id := e.slash("cc", 100, map[string]any{
-		"type": "startswith", "trigger": "hello", "response": "Hi {{.User.Mention}} from {{.Channel.Name}} on {{.Server.Name}}!",
-	}, subExtra("add", "cc", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Added custom command `#1`") {
-		t.Fatalf("unexpected /cc add reply: %q", resp.Content)
+	// Configuration commands were removed; they answer Unknown command.
+	for _, name := range []string{"cc", "automod", "logs", "autorole", "reactionrole", "voicerole", "feed"} {
+		id := e.slash(name, 100, nil, nil)
+		if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Unknown command") {
+			t.Errorf("/%s reply = %q, want Unknown command", name, resp.Content)
+		}
 	}
-	cmds, _ := e.db.ListCustomCommands(1)
-	if len(cmds) != 1 || cmds[0].TriggerType != "startswith" || cmds[0].TriggerText != "hello" || cmds[0].CaseSensitive {
-		t.Fatalf("stored custom command = %+v", cmds)
-	}
-	e.f.resetCalls()
-	e.sendMessage(10, 2, "sam", "hello there")
-	replies := e.f.callsMatching("POST", "/channels/10/messages")
-	if len(replies) != 1 || sendText(t, replies[0]) != "Hi <@2> from general on Test Community!" {
-		t.Fatalf("custom command replies = %+v", replies)
+	if cmds, _ := e.db.ListCustomCommands(1); len(cmds) != 0 {
+		t.Fatalf("removed /cc saved custom commands: %+v", cmds)
 	}
 
-	// Case-sensitive exact trigger.
-	id = e.slash("cc", 100, map[string]any{"type": "exact_cs", "trigger": "Ping", "response": "pong"}, subExtra("add", "cc", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Added custom command `#2`") {
-		t.Fatalf("unexpected case-sensitive /cc add reply: %q", resp.Content)
+	// /modlog only shows the log. The channel is set in /gui and the old
+	// channel/off options are gone.
+	id := e.slash("modlog", 100, map[string]any{"channel": 11}, nil)
+	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "not set") || !strings.Contains(resp.Content, "/gui") {
+		t.Fatalf("unexpected /modlog reply with removed channel option: %q", resp.Content)
 	}
-	cmds, _ = e.db.ListCustomCommands(1)
-	if len(cmds) != 2 || cmds[1].TriggerType != "exact" || !cmds[1].CaseSensitive || cmds[1].TriggerText != "Ping" {
-		t.Fatalf("stored custom commands = %+v", cmds)
-	}
-	e.f.resetCalls()
-	e.sendMessage(10, 2, "sam", "Ping")
-	if posts := e.f.callsMatching("POST", "/channels/10/messages"); len(posts) != 1 || sendText(t, posts[0]) != "pong" {
-		t.Fatalf("exact custom command reply = %+v", posts)
-	}
-	e.f.resetCalls()
-	e.sendMessage(10, 2, "sam", "ping")
-	if posts := e.f.callsMatching("POST", "/channels/10/messages"); len(posts) != 0 {
-		t.Errorf("case-sensitive trigger matched wrong case: %+v", posts)
-	}
-
-	// /cc list, remove, help.
-	id = e.slash("cc", 100, nil, subExtra("list", "cc", "list"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "`#1`") || !strings.Contains(resp.Content, "`#2`") {
-		t.Errorf("unexpected /cc list reply: %q", resp.Content)
-	}
-	id = e.slash("cc", 100, map[string]any{"id": 1}, subExtra("remove", "cc", "remove"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Removed custom command `#1`") {
-		t.Errorf("unexpected /cc remove reply: %q", resp.Content)
-	}
-	if cmds, _ := e.db.ListCustomCommands(1); len(cmds) != 1 || cmds[0].ID != 2 {
-		t.Fatalf("custom commands after remove = %+v", cmds)
-	}
-	id = e.slash("cc", 100, nil, subExtra("help", "cc", "help"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Custom commands") || !strings.Contains(resp.Content, ".User.Mention") {
-		t.Errorf("unexpected /cc help reply: %q", resp.Content)
-	}
-
-	// /modlog set, show, off.
-	id = e.slash("modlog", 100, map[string]any{"channel": 11}, nil)
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Mod log channel set to <#11>") {
-		t.Fatalf("unexpected /modlog channel reply: %q", resp.Content)
-	}
-	if settings, _ := e.db.GetSettings(1); settings.ModLogChannel != 11 {
-		t.Fatalf("mod log channel = %d, want 11", settings.ModLogChannel)
-	}
-	id = e.slash("modlog", 100, nil, nil)
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Mod log channel: <#11>") {
-		t.Errorf("unexpected /modlog reply: %q", resp.Content)
+	if settings, _ := e.db.GetSettings(1); settings.ModLogChannel != 0 {
+		t.Fatalf("removed /modlog channel option changed the channel to %d", settings.ModLogChannel)
 	}
 	id = e.slash("modlog", 100, map[string]any{"off": true}, nil)
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "disabled") {
+	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "not set") {
 		t.Errorf("unexpected /modlog off reply: %q", resp.Content)
 	}
 	if settings, _ := e.db.GetSettings(1); settings.ModLogChannel != 0 {
-		t.Fatalf("mod log channel after off = %d, want 0", settings.ModLogChannel)
+		t.Fatalf("removed /modlog off option changed the channel to %d", settings.ModLogChannel)
 	}
 
 	// /clean count:1 deletes the newest message and answers through the interaction.

@@ -5,151 +5,17 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"yagpmb/internal/store"
 )
 
 func TestSlashReactionRoles(t *testing.T) {
 	e := newTestEnv(t)
 
-	// A regular member cannot create a role menu.
-	id := e.slash("reactionrole", 200, map[string]any{"name": "roles", "channel": 10, "title": "Pick roles"}, subExtra("create", "reactionrole", "create"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "permission") {
-		t.Fatalf("expected permission error, got %q", resp.Content)
-	}
-
-	// Create the menu with a description and exclusive mode.
-	id = e.slash("reactionrole", 100, map[string]any{
-		"name": "roles", "channel": 10, "title": "Pick roles", "description": "Choose a role", "exclusive": true,
-	}, subExtra("create", "reactionrole", "create"))
-	resp := interactionResponse(t, e.f, id)
-	if !strings.Contains(resp.Content, "Created role menu `roles` in <#10>") {
-		t.Fatalf("unexpected create reply: %q", resp.Content)
-	}
-	posts := e.f.callsMatching("POST", "/channels/10/messages")
-	if len(posts) != 1 {
-		t.Fatalf("role menu posts = %d, want 1", len(posts))
-	}
-	sent := decodeSend(t, posts[0])
-	if len(sent.Embeds) != 1 || sent.Embeds[0].Title != "Pick roles" || !strings.Contains(sent.Embeds[0].Description, "Choose a role") || !strings.Contains(sent.Embeds[0].Description, "No roles") {
-		t.Fatalf("role menu embed = %+v", sent.Embeds)
-	}
-	if sent.AllowedMentions == nil || len(sent.AllowedMentions.Parse) != 0 {
-		t.Fatalf("role menu allowed_mentions = %+v, want parse []", sent.AllowedMentions)
-	}
-	group, err := e.db.GetReactionRoleGroupByName(1, "roles")
-	if err != nil {
-		t.Fatalf("group not saved: %v", err)
-	}
-	msgID := group.MessageID
-	if msgID == 0 || group.ChannelID != 10 || !group.Exclusive || group.Title != "Pick roles" || group.Description != "Choose a role" {
-		t.Fatalf("stored group = %+v", group)
-	}
-
-	// Duplicate name is refused.
-	id = e.slash("reactionrole", 100, map[string]any{"name": "ROLES", "channel": 10, "title": "Again"}, subExtra("create", "reactionrole", "create"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "already exists") {
-		t.Fatalf("duplicate create reply = %q", resp.Content)
-	}
-
-	// Add the first option: reacts and edits the message.
-	e.f.resetCalls()
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles", "emoji": "👍", "role": 7}, subExtra("add", "reactionrole", "add"))
-	resp = interactionResponse(t, e.f, id)
-	if !strings.Contains(resp.Content, "Added 👍") {
-		t.Fatalf("unexpected add reply: %q", resp.Content)
-	}
-	if puts := e.f.callsMatching("PUT", fmt.Sprintf("/channels/10/messages/%d/reactions/", msgID)); len(puts) != 1 {
-		t.Fatalf("add reaction calls = %d, want 1", len(puts))
-	}
-	edits := e.f.callsMatching("PATCH", fmt.Sprintf("/channels/10/messages/%d", msgID))
-	if len(edits) != 1 {
-		t.Fatalf("role menu edits = %d, want 1", len(edits))
-	}
-	edited := decodeSend(t, edits[0])
-	if len(edited.Embeds) != 1 || !strings.Contains(edited.Embeds[0].Description, "👍 → <@&7> (Member)") {
-		t.Fatalf("edited menu embed = %+v", edited.Embeds)
-	}
-	opts, _ := e.db.ListReactionRoleOptions(group.ID)
-	if len(opts) != 1 || opts[0].Emoji != "👍" || opts[0].RoleID != 7 {
-		t.Fatalf("options = %+v", opts)
-	}
-
-	// The same emoji (with a variation selector) is refused.
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles", "emoji": "👍\ufe0f", "role": 8}, subExtra("add", "reactionrole", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "already uses") {
-		t.Fatalf("duplicate emoji reply = %q", resp.Content)
-	}
-	// The same role with another emoji is refused.
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles", "emoji": "🔥", "role": 7}, subExtra("add", "reactionrole", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "already in this menu") {
-		t.Fatalf("duplicate role reply = %q", resp.Content)
-	}
-	// @everyone is refused.
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles", "emoji": "🔥", "role": 1}, subExtra("add", "reactionrole", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "everyone") {
-		t.Fatalf("@everyone reply = %q", resp.Content)
-	}
-	// Emoji with a space is refused.
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles", "emoji": "a b", "role": 8}, subExtra("add", "reactionrole", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "spaces") {
-		t.Fatalf("emoji with space reply = %q", resp.Content)
-	}
-
-	// Add a second option.
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles", "emoji": "✅", "role": 8}, subExtra("add", "reactionrole", "add"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Added ✅") {
-		t.Fatalf("second add reply = %q", resp.Content)
-	}
-
-	// Show and list.
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles"}, subExtra("show", "reactionrole", "show"))
-	resp = interactionResponse(t, e.f, id)
-	for _, want := range []string{"👍", "<@&7>", "Member", "✅", "<@&8>", "Staff", "exclusive"} {
-		if !strings.Contains(resp.Content, want) {
-			t.Errorf("show output missing %q:\n%s", want, resp.Content)
-		}
-	}
-	id = e.slash("reactionrole", 100, nil, subExtra("list", "reactionrole", "list"))
-	resp = interactionResponse(t, e.f, id)
-	if !strings.Contains(resp.Content, "`roles` in <#10> — 2 role(s), exclusive") {
-		t.Errorf("unexpected list reply: %q", resp.Content)
-	}
-
-	// Remove the second option: removes the bot reaction and edits the message.
-	e.f.resetCalls()
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles", "emoji": "✅"}, subExtra("remove", "reactionrole", "remove"))
-	resp = interactionResponse(t, e.f, id)
-	if !strings.Contains(resp.Content, "Removed ✅ from role menu `roles`") {
-		t.Fatalf("unexpected remove reply: %q", resp.Content)
-	}
-	if dels := e.f.callsMatching("DELETE", fmt.Sprintf("/channels/10/messages/%d/reactions/", msgID)); len(dels) != 1 {
-		t.Fatalf("remove own reaction calls = %d, want 1", len(dels))
-	}
-	if opts, _ := e.db.ListReactionRoleOptions(group.ID); len(opts) != 1 || opts[0].Emoji != "👍" {
-		t.Fatalf("options after remove = %+v", opts)
-	}
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles", "emoji": "✅"}, subExtra("remove", "reactionrole", "remove"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "is not an emoji") {
-		t.Fatalf("removing a missing emoji reply = %q", resp.Content)
-	}
-
-	// Delete the menu and its message.
-	e.f.resetCalls()
-	id = e.slash("reactionrole", 100, map[string]any{"name": "roles"}, subExtra("delete", "reactionrole", "delete"))
-	resp = interactionResponse(t, e.f, id)
-	if !strings.Contains(resp.Content, "Deleted role menu `roles`") {
-		t.Fatalf("unexpected delete reply: %q", resp.Content)
-	}
-	if dels := e.f.callsMatching("DELETE", fmt.Sprintf("/channels/10/messages/%d", msgID)); len(dels) != 1 {
-		t.Fatalf("delete menu message calls = %d, want 1", len(dels))
-	}
-	if _, err := e.db.GetReactionRoleGroupByName(1, "roles"); err == nil {
-		t.Fatal("role menu was not deleted")
-	}
-
-	// Help.
-	id = e.slash("reactionrole", 100, nil, subExtra("help", "reactionrole", "help"))
-	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Reaction roles") || !strings.Contains(resp.Content, "/reactionrole create") {
-		t.Errorf("unexpected help reply: %q", resp.Content)
+	// The configuration command was removed; role menus are managed in /gui.
+	id := e.slash("reactionrole", 100, nil, subExtra("list", "reactionrole", "list"))
+	if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Unknown command") {
+		t.Fatalf("expected unknown command, got %q", resp.Content)
 	}
 }
 
@@ -158,26 +24,20 @@ func TestReactionRoleEvents(t *testing.T) {
 
 	createMenu := func(name, emoji1, emoji2 string, role1, role2 int64, exclusive bool) int64 {
 		t.Helper()
-		opts := map[string]any{"name": name, "channel": 10, "title": "Pick roles"}
-		if exclusive {
-			opts["exclusive"] = true
+		g := &store.ReactionRoleGroup{
+			CommunityID: 1, Name: name, ChannelID: 10, MessageID: 9000 + int64(len(name)),
+			Title: "Pick roles", Exclusive: exclusive, CreatedAt: nowUnix(),
 		}
-		id := e.slash("reactionrole", 100, opts, subExtra("create", "reactionrole", "create"))
-		if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Created role menu") {
-			t.Fatalf("create %s: %q", name, resp.Content)
+		if err := e.db.CreateReactionRoleGroup(g); err != nil {
+			t.Fatalf("create group %s: %v", name, err)
 		}
 		for _, pair := range []struct {
 			emoji string
 			role  int64
 		}{{emoji1, role1}, {emoji2, role2}} {
-			id = e.slash("reactionrole", 100, map[string]any{"name": name, "emoji": pair.emoji, "role": pair.role}, subExtra("add", "reactionrole", "add"))
-			if resp := interactionResponse(t, e.f, id); !strings.Contains(resp.Content, "Added") {
-				t.Fatalf("add %s %s: %q", name, pair.emoji, resp.Content)
+			if err := e.db.AddReactionRoleOption(&store.ReactionRoleOption{GroupID: g.ID, Emoji: pair.emoji, RoleID: pair.role}); err != nil {
+				t.Fatalf("add option %s %s: %v", name, pair.emoji, err)
 			}
-		}
-		g, err := e.db.GetReactionRoleGroupByName(1, name)
-		if err != nil {
-			t.Fatalf("group %s not saved: %v", name, err)
 		}
 		return g.MessageID
 	}
@@ -256,8 +116,8 @@ func TestGUIReactionRolesFlow(t *testing.T) {
 		t.Fatal("home panel is missing the Reaction roles button")
 	}
 	for _, f := range resp.Embeds[0].Fields {
-		if f.Name == "Reaction roles" && f.Value != "none" {
-			t.Fatalf("Reaction roles summary = %q, want none", f.Value)
+		if f.Name == "Reaction roles" && f.Value != "Enabled" {
+			t.Fatalf("Reaction roles summary = %q, want enabled", f.Value)
 		}
 	}
 

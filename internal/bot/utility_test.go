@@ -129,11 +129,16 @@ func TestSlashHelpListsNewCommands(t *testing.T) {
 	id := e.slash("help", 200, nil, nil)
 	resp := interactionResponse(t, e.f, id)
 	for _, want := range []string{
-		"/reactionrole <list|show|create|add|remove|delete|help>",
 		"/ping", "/userinfo [user]", "/serverinfo", "/avatar [user]", "/role <list|add|remove>",
+		"/rep <give|take|leaderboard|log>",
 	} {
 		if !strings.Contains(resp.Content, want) {
 			t.Errorf("/help output missing %q:\n%s", want, resp.Content)
+		}
+	}
+	for _, gone := range []string{"/automod", "/reactionrole", "/cc ", "/logs", "/autorole", "/voicerole", "/feed"} {
+		if strings.Contains(resp.Content, gone) {
+			t.Errorf("/help still lists removed command %q:\n%s", gone, resp.Content)
 		}
 	}
 }

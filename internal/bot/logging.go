@@ -19,6 +19,9 @@ func (b *Bot) registerLogging() {
 
 // logEvent posts an embed to the configured logging channel for kind (join, leave, names, messages).
 func (b *Bot) logEvent(communityID int64, kind string, embed mooted.Embed) {
+	if !b.moduleActive(communityID, "logging") {
+		return
+	}
 	settings, err := b.db.GetSettings(communityID)
 	if err != nil {
 		b.log.Warn("could not read logging settings", "community_id", communityID, "err", err)
@@ -173,6 +176,10 @@ var logKinds = []struct {
 	{"names", "Name change logs"},
 	{"messages", "Message logs"},
 	{"mod", "Mod log"},
+	{"channels", "Channel logs"},
+	{"roles", "Role logs"},
+	{"voice", "Voice logs"},
+	{"bans", "Ban logs"},
 }
 
 func (b *Bot) cmdLogs(c *CmdCtx) error {
@@ -191,7 +198,7 @@ func (b *Bot) cmdLogs(c *CmdCtx) error {
 				fmt.Fprintf(&sb, "%s: off\n", k.Label)
 			}
 		}
-		sb.WriteString("\nSet one with `/logs type:<join|leave|names|messages|mod|all> channel:<#channel>` (or `off:true`).")
+		sb.WriteString("\nSet one with `/logs type:<join|leave|names|messages|mod|channels|roles|voice|bans|all> channel:<#channel>` (or `off:true`).")
 		b.reply(c, sb.String())
 		return nil
 	}
@@ -199,11 +206,11 @@ func (b *Bot) cmdLogs(c *CmdCtx) error {
 	kind := strings.ToLower(c.Args[0])
 	keys := []string{kind}
 	switch kind {
-	case "join", "leave", "names", "messages", "mod":
+	case "join", "leave", "names", "messages", "mod", "channels", "roles", "voice", "bans":
 	case "all":
-		keys = []string{"join", "leave", "names", "messages", "mod"}
+		keys = []string{"join", "leave", "names", "messages", "mod", "channels", "roles", "voice", "bans"}
 	default:
-		b.reply(c, "❌ Unknown log type. Use join, leave, names, messages, mod or all.")
+		b.reply(c, "❌ Unknown log type. Use join, leave, names, messages, mod, channels, roles, voice, bans or all.")
 		return nil
 	}
 	if len(c.Args) < 2 {

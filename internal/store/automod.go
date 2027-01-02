@@ -15,6 +15,10 @@ type AutomodRule struct {
 	Action          string // mute, kick or ban
 	DurationSeconds int    // mute length or timed ban length; 0 = permanent ban
 	DeleteMessage   bool
+	AlertChannelID  int64
+	CustomMessage   string
+	ExemptRoles     string // JSON array of role IDs
+	ExemptChannels  string // JSON array of channel IDs
 	CreatedAt       int64
 }
 
@@ -27,11 +31,19 @@ func boolToInt(b bool) int {
 
 // CreateAutomodRule inserts a rule and sets its ID.
 func (s *Store) CreateAutomodRule(r *AutomodRule) error {
+	exemptRoles := r.ExemptRoles
+	if exemptRoles == "" {
+		exemptRoles = "[]"
+	}
+	exemptChannels := r.ExemptChannels
+	if exemptChannels == "" {
+		exemptChannels = "[]"
+	}
 	res, err := s.db.Exec(`INSERT INTO automod_rules
-		(community_id, name, enabled, trigger_type, config, threshold, window_seconds, action, duration_seconds, delete_message, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(community_id, name, enabled, trigger_type, config, threshold, window_seconds, action, duration_seconds, delete_message, alert_channel_id, custom_message, exempt_roles, exempt_channels, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.CommunityID, r.Name, boolToInt(r.Enabled), r.TriggerType, r.Config, r.Threshold, r.WindowSeconds,
-		r.Action, r.DurationSeconds, boolToInt(r.DeleteMessage), r.CreatedAt)
+		r.Action, r.DurationSeconds, boolToInt(r.DeleteMessage), r.AlertChannelID, r.CustomMessage, exemptRoles, exemptChannels, r.CreatedAt)
 	if err != nil {
 		return err
 	}
@@ -44,7 +56,8 @@ func scanAutomodRule(scanner interface{ Scan(...any) error }) (*AutomodRule, err
 	var r AutomodRule
 	var enabled, del int
 	err := scanner.Scan(&r.ID, &r.CommunityID, &r.Name, &enabled, &r.TriggerType, &r.Config, &r.Threshold,
-		&r.WindowSeconds, &r.Action, &r.DurationSeconds, &del, &r.CreatedAt)
+		&r.WindowSeconds, &r.Action, &r.DurationSeconds, &del, &r.AlertChannelID, &r.CustomMessage,
+		&r.ExemptRoles, &r.ExemptChannels, &r.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +66,7 @@ func scanAutomodRule(scanner interface{ Scan(...any) error }) (*AutomodRule, err
 	return &r, nil
 }
 
-const automodRuleCols = `id, community_id, name, enabled, trigger_type, config, threshold, window_seconds, action, duration_seconds, delete_message, created_at`
+const automodRuleCols = `id, community_id, name, enabled, trigger_type, config, threshold, window_seconds, action, duration_seconds, delete_message, alert_channel_id, custom_message, exempt_roles, exempt_channels, created_at`
 
 // GetAutomodRuleByName finds a rule by name (case-insensitive).
 func (s *Store) GetAutomodRuleByName(communityID int64, name string) (*AutomodRule, error) {
@@ -105,10 +118,19 @@ func (s *Store) SetAutomodRuleEnabled(communityID int64, name string, enabled bo
 
 // UpdateAutomodRule saves the editable fields of a rule. It reports whether the rule exists.
 func (s *Store) UpdateAutomodRule(r *AutomodRule) (bool, error) {
-	res, err := s.db.Exec(`UPDATE automod_rules SET trigger_type = ?, config = ?, threshold = ?, window_seconds = ?,
-		action = ?, duration_seconds = ?, delete_message = ? WHERE community_id = ? AND id = ?`,
-		r.TriggerType, r.Config, r.Threshold, r.WindowSeconds, r.Action, r.DurationSeconds, boolToInt(r.DeleteMessage),
-		r.CommunityID, r.ID)
+	exemptRoles := r.ExemptRoles
+	if exemptRoles == "" {
+		exemptRoles = "[]"
+	}
+	exemptChannels := r.ExemptChannels
+	if exemptChannels == "" {
+		exemptChannels = "[]"
+	}
+	res, err := s.db.Exec(`UPDATE automod_rules SET name = ?, trigger_type = ?, config = ?, threshold = ?, window_seconds = ?,
+		action = ?, duration_seconds = ?, delete_message = ?, alert_channel_id = ?, custom_message = ?, exempt_roles = ?, exempt_channels = ?
+		WHERE community_id = ? AND id = ?`,
+		r.Name, r.TriggerType, r.Config, r.Threshold, r.WindowSeconds, r.Action, r.DurationSeconds, boolToInt(r.DeleteMessage),
+		r.AlertChannelID, r.CustomMessage, exemptRoles, exemptChannels, r.CommunityID, r.ID)
 	if err != nil {
 		return false, err
 	}

@@ -328,17 +328,19 @@ func (b *Bot) guiGiveawayView(communityID, id int64, notice string) (mooted.Embe
 	}
 	embed.Description = truncate(sb.String(), 4096)
 
-	buttons := make([]mooted.Component, 0, 3)
+	var action mooted.Component
 	if g.EndedAt == 0 {
-		buttons = append(buttons, guiButton("End now", 4, fmt.Sprintf("%sgwend:%d", guiPrefix, g.ID)))
+		action = guiButton("End now", 4, fmt.Sprintf("%sgwend:%d", guiPrefix, g.ID))
 	} else {
-		buttons = append(buttons, guiButton("Reroll 1 winner", 1, fmt.Sprintf("%sgwreroll:%d", guiPrefix, g.ID)))
+		action = guiButton("Reroll 1 winner", 1, fmt.Sprintf("%sgwreroll:%d", guiPrefix, g.ID))
 	}
-	buttons = append(buttons,
-		guiButton("Delete giveaway", 4, fmt.Sprintf("%sgwdel:%d", guiPrefix, g.ID)),
-		guiButton("Back", 2, guiPrefix+"giveaways"),
-	)
-	return embed, []mooted.Component{guiRow(buttons...)}
+	return embed, []mooted.Component{
+		guiRow(action),
+		guiRow(
+			guiButton("Delete giveaway", 4, fmt.Sprintf("%sgwdel:%d", guiPrefix, g.ID)),
+			guiButton("Back", 2, guiPrefix+"giveaways"),
+		),
+	}
 }
 
 func (b *Bot) guiGiveawaySummary(communityID int64) string {

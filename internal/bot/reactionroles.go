@@ -533,6 +533,9 @@ func (b *Bot) handleReactionEvent(ev mooted.Event, add bool) {
 	if data.CommunityID == 0 || data.MessageID == 0 || data.UserID == 0 || data.Emoji == "" {
 		return
 	}
+	if !b.moduleActive(data.CommunityID, "reactionroles") {
+		return
+	}
 	if b.me != nil && data.UserID == b.me.ID {
 		return
 	}

@@ -295,7 +295,7 @@ func TestGUICommand(t *testing.T) {
 		t.Fatalf("unexpected embeds: %+v", resp.Embeds)
 	}
 	validateComponents(t, resp.Components)
-	for _, cid := range []string{"gui:logs", "gui:autoroles", "gui:automod", "gui:cc", "gui:home"} {
+	for _, cid := range []string{"gui:logs", "gui:autoroles", "gui:automod", "gui:cc", "gui:leveling", "gui:home"} {
 		if findComponent(resp, cid) == nil {
 			t.Errorf("home panel is missing control %q", cid)
 		}
@@ -304,7 +304,7 @@ func TestGUICommand(t *testing.T) {
 	for _, f := range resp.Embeds[0].Fields {
 		fields[f.Name] = f.Value
 	}
-	if fields["Mod log"] != "off" || fields["Join logs"] != "off" || fields["Autoroles"] != "none" || fields["Automod"] != "none" || fields["Custom commands"] != "0" {
+	if fields["Logging"] != "Enabled" || fields["Leveling"] != "Disabled" || fields["Moderation"] != "Enabled" {
 		t.Fatalf("unexpected home fields: %+v", fields)
 	}
 
@@ -356,7 +356,7 @@ func TestGUILoggingFlow(t *testing.T) {
 		t.Fatalf("logs view gave: %+v", resp)
 	}
 	validateComponents(t, resp.Components)
-	if pick := findComponent(resp, "gui:logpick"); pick == nil || pick.Type != 3 || len(pick.Options) != 5 {
+	if pick := findComponent(resp, "gui:logpick"); pick == nil || pick.Type != 3 || len(pick.Options) != 9 {
 		t.Fatalf("log picker = %+v", pick)
 	}
 
@@ -512,47 +512,47 @@ func TestGUIAutomodFlow(t *testing.T) {
 		t.Fatalf("automod list = %+v", resp.Embeds)
 	}
 	sel := findComponent(resp, "gui:amrule")
-	if sel == nil || sel.Type != 3 || len(sel.Options) != 1 || sel.Options[0].Value != "badwords" {
+	if sel == nil || sel.Type != 3 || len(sel.Options) != 1 || sel.Options[0].Value != "1" {
 		t.Fatalf("rule picker = %+v", sel)
 	}
 
 	// Open the rule.
-	id = e.component(100, "gui:amrule", "badwords")
+	id = e.component(100, "gui:amrule", "1")
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
-	if !strings.Contains(resp.Embeds[0].Title, "badwords") || !strings.Contains(resp.Embeds[0].Description, "State:** on") {
+	if !strings.Contains(resp.Embeds[0].Title, "badwords") || !strings.Contains(resp.Embeds[0].Description, "Rule status:** On") {
 		t.Fatalf("rule view = %+v", resp.Embeds)
 	}
-	if findComponent(resp, "gui:amtoggle:badwords") == nil || findComponent(resp, "gui:amdel:badwords") == nil {
+	if findComponent(resp, "gui:amtoggle:1") == nil || findComponent(resp, "gui:amdelete:1") == nil || findComponent(resp, "gui:amcontent:1") == nil {
 		t.Fatalf("rule view controls = %+v", resp.Components)
 	}
 
 	// Disable the rule.
-	id = e.component(100, "gui:amtoggle:badwords")
+	id = e.component(100, "gui:amtoggle:1")
 	resp = interactionResponse(t, e.f, id)
 	got, err := e.b.db.GetAutomodRuleByName(1, "badwords")
 	if err != nil || got.Enabled {
 		t.Fatalf("rule after toggle: %+v, err %v", got, err)
 	}
-	if !strings.Contains(resp.Embeds[0].Description, "State:** off") {
+	if !strings.Contains(resp.Embeds[0].Description, "Rule status:** Off") {
 		t.Fatalf("rule view after toggle = %+v", resp.Embeds)
 	}
-	if btn := findComponent(resp, "gui:amtoggle:badwords"); btn == nil || btn.Label != "Enable" || btn.Style != 3 {
-		t.Fatalf("toggle button after disable = %+v, want Enable (style 3)", btn)
+	if btn := findComponent(resp, "gui:amtoggle:1"); btn == nil || btn.Label != "Enable rule" || btn.Style != 3 {
+		t.Fatalf("toggle button after disable = %+v, want Enable rule (style 3)", btn)
 	}
 
 	// Enable it again.
-	id = e.component(100, "gui:amtoggle:badwords")
+	id = e.component(100, "gui:amtoggle:1")
 	resp = interactionResponse(t, e.f, id)
 	if got, _ := e.b.db.GetAutomodRuleByName(1, "badwords"); !got.Enabled {
 		t.Fatal("rule was not enabled again")
 	}
-	if btn := findComponent(resp, "gui:amtoggle:badwords"); btn == nil || btn.Label != "Disable" || btn.Style != 4 {
-		t.Fatalf("toggle button after enable = %+v, want Disable (style 4)", btn)
+	if btn := findComponent(resp, "gui:amtoggle:1"); btn == nil || btn.Label != "Disable rule" || btn.Style != 4 {
+		t.Fatalf("toggle button after enable = %+v, want Disable rule (style 4)", btn)
 	}
 
 	// Delete the rule.
-	id = e.component(100, "gui:amdel:badwords")
+	id = e.component(100, "gui:amdelete:1")
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
 	if _, err := e.b.db.GetAutomodRuleByName(1, "badwords"); err == nil {
@@ -566,7 +566,7 @@ func TestGUIAutomodFlow(t *testing.T) {
 	}
 
 	// Deleting again shows a notice.
-	id = e.component(100, "gui:amdel:badwords")
+	id = e.component(100, "gui:amdelete:1")
 	resp = interactionResponse(t, e.f, id)
 	if !strings.Contains(resp.Embeds[0].Description, "no longer exists") {
 		t.Fatalf("after second delete = %q", resp.Embeds[0].Description)
@@ -609,7 +609,7 @@ func TestGUICustomCommandsFlow(t *testing.T) {
 	if part := findModalPart(resp, "type"); part == nil || part.Label != "Trigger type" {
 		t.Fatalf("trigger type modal part = %+v", part)
 	}
-	if in := findComponent(resp, "type"); len(in.Options) != 4 {
+	if in := findComponent(resp, "type"); len(in.Options) != 5 {
 		t.Fatalf("trigger type options = %+v, want 4", in.Options)
 	}
 
@@ -721,135 +721,508 @@ func TestGUIAutorolesClear(t *testing.T) {
 func TestGUIAutomodAddAndEdit(t *testing.T) {
 	e := newTestEnv(t)
 
-	// The rule list offers Add rule.
+	// Empty list offers Create rule and Back.
 	id := e.component(100, "gui:automod")
 	resp := interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
-	if findComponent(resp, "gui:amadd") == nil {
-		t.Fatal("automod view is missing the Add rule button")
+	if findComponent(resp, "gui:amadd") == nil || findComponent(resp, "gui:home") == nil {
+		t.Fatal("automod view is missing Create rule or Back")
+	}
+	if !strings.Contains(resp.Embeds[0].Description, "No AutoMod rules yet") {
+		t.Fatalf("empty list description = %q", resp.Embeds[0].Description)
 	}
 
-	// Add rule opens a modal form.
+	// Create rule opens a modal with only the rule name field.
 	id = e.component(100, "gui:amadd")
 	resp = interactionResponse(t, e.f, id)
-	if resp.Type != "modal" || resp.CustomID != "gui:ammodal" || resp.Title != "Add automod rule" {
-		t.Fatalf("add rule button gave: %+v", resp)
+	if resp.Type != "modal" || resp.CustomID != "gui:amcreatemodal" || resp.Title != "Create AutoMod rule" {
+		t.Fatalf("create rule button gave: %+v", resp)
 	}
 	validateComponents(t, resp.Components)
-	for field, wantType := range map[string]int{"name": 4, "type": 21, "settings": 4} {
-		if in := findComponent(resp, field); in == nil || in.Type != wantType {
-			t.Fatalf("modal field %q = %+v, want type %d", field, in, wantType)
+	if len(resp.Components) != 1 {
+		t.Fatalf("create modal has %d parts, want only the name field", len(resp.Components))
+	}
+	if in := findComponent(resp, "name"); in == nil || in.Type != 4 {
+		t.Fatalf("modal name field = %+v, want type 4", in)
+	}
+	for _, field := range []string{"words", "allowed_words", "mention_limit", "custom_message"} {
+		if findComponent(resp, field) != nil {
+			t.Fatalf("create modal still has field %q", field)
 		}
 	}
-	if in := findComponent(resp, "type"); len(in.Options) != 6 {
-		t.Fatalf("trigger type options = %+v, want 6", in.Options)
-	}
 
-	// A bad submit shows an error and saves nothing.
-	id = e.modal(100, "gui:ammodal", map[string]string{"name": "badwords", "type": "words", "settings": ""})
+	// A missing name shows an error and saves nothing.
+	id = e.modal(100, "gui:amcreatemodal", map[string]string{"name": " "})
 	resp = interactionResponse(t, e.f, id)
-	if resp.Type != "update" || len(resp.Embeds) != 1 || !strings.Contains(resp.Embeds[0].Description, "needs a list") {
+	if resp.Type != "update" || len(resp.Embeds) != 1 || !strings.Contains(resp.Embeds[0].Description, "Rule name must be") {
 		t.Fatalf("bad automod modal gave: %+v", resp)
 	}
 	if rules, _ := e.b.db.ListAutomodRules(1); len(rules) != 0 {
 		t.Fatalf("rules after bad submit = %+v", rules)
 	}
 
-	// A valid submit saves the rule.
-	id = e.modal(100, "gui:ammodal", map[string]string{
-		"name": "badwords", "type": "words",
-		"settings": "words=bad,ugly threshold=2 window=1h action=mute duration=5m",
-	})
+	// A valid submit creates a disabled rule with default settings and opens it.
+	id = e.modal(100, "gui:amcreatemodal", map[string]string{"name": "badwords"})
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
-	if !strings.Contains(resp.Embeds[0].Description, "Added rule `badwords`") {
-		t.Fatalf("after add rule = %q", resp.Embeds[0].Description)
+	if !strings.Contains(resp.Embeds[0].Description, "Created rule `badwords`") || !strings.Contains(resp.Embeds[0].Description, "Rule status:** Off") {
+		t.Fatalf("after create rule = %q", resp.Embeds[0].Description)
+	}
+	if !strings.Contains(resp.Embeds[0].Title, "badwords") {
+		t.Fatalf("create did not open the rule panel: %+v", resp.Embeds[0])
 	}
 	rule, err := e.b.db.GetAutomodRuleByName(1, "badwords")
 	if err != nil {
 		t.Fatalf("rule not saved: %v", err)
 	}
-	if rule.TriggerType != "words" || rule.Threshold != 2 || rule.WindowSeconds != 3600 || rule.Action != "mute" || rule.DurationSeconds != 300 || !rule.Enabled {
+	cfg := parseAutomodConfig(rule.Config)
+	if rule.TriggerType != "multi" || rule.Enabled || !rule.DeleteMessage || rule.Action != "none" || rule.DurationSeconds != 0 || rule.CustomMessage != "" {
 		t.Fatalf("stored rule = %+v", rule)
+	}
+	if len(cfg.Words) != 0 || len(cfg.AllowedWords) != 0 || cfg.MentionLimit != 5 {
+		t.Fatalf("stored rule config = %+v", cfg)
+	}
+	if rule.ExemptRoles != "[]" || rule.ExemptChannels != "[]" {
+		t.Fatalf("stored exemptions = %q %q", rule.ExemptRoles, rule.ExemptChannels)
+	}
+	ruleID := int64String(rule.ID)
+	if btn := findComponent(resp, "gui:amtoggle:"+ruleID); btn == nil || btn.Label != "Enable rule" || btn.Style != 3 {
+		t.Fatalf("new rule toggle = %+v, want green Enable rule", btn)
+	}
+	// Its last row is Delete rule, Back, then the module toggle.
+	lastRow := resp.Components[len(resp.Components)-1]
+	if len(lastRow.Components) != 3 || lastRow.Components[0].CustomID != "gui:amdelete:"+ruleID || lastRow.Components[1].CustomID != "gui:automod" || lastRow.Components[2].CustomID != "gui:modtoggle:automod" {
+		t.Fatalf("rule panel last row = %+v, want Delete rule, Back, Enable module", lastRow.Components)
 	}
 
 	// A duplicate name is refused.
-	id = e.modal(100, "gui:ammodal", map[string]string{"name": "badwords", "type": "words", "settings": "words=x"})
+	id = e.modal(100, "gui:amcreatemodal", map[string]string{"name": "badwords"})
 	resp = interactionResponse(t, e.f, id)
 	if !strings.Contains(resp.Embeds[0].Description, "already exists") {
-		t.Fatalf("duplicate add rule = %q", resp.Embeds[0].Description)
+		t.Fatalf("duplicate create rule = %q", resp.Embeds[0].Description)
 	}
 
-	// The rule view offers Edit rule, and the edit form is prefilled.
-	id = e.component(100, "gui:amrule", "badwords")
+	// Turn the rule on, then open it.
+	id = e.component(100, "gui:amtoggle:"+ruleID)
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "Rule status:** On") {
+		t.Fatalf("rule after enable = %q", resp.Embeds[0].Description)
+	}
+	id = e.component(100, "gui:amrule", ruleID)
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
-	if findComponent(resp, "gui:amedit:badwords") == nil {
-		t.Fatal("rule view is missing the Edit rule button")
+	for _, want := range []string{"Rule status:** On", "Mention limit: 5", "Block message: On", "Custom blocked message: none"} {
+		if !strings.Contains(resp.Embeds[0].Description, want) {
+			t.Errorf("rule view missing %q: %s", want, resp.Embeds[0].Description)
+		}
 	}
-	id = e.component(100, "gui:amedit:badwords")
-	resp = interactionResponse(t, e.f, id)
-	if resp.Type != "modal" || resp.CustomID != "gui:amemodal:badwords" || resp.Title != "Edit automod rule" {
-		t.Fatalf("edit rule button gave: %+v", resp)
-	}
-	validateComponents(t, resp.Components)
-	if in := findComponent(resp, "type"); in == nil || in.Type != 21 || defaultOptionValue(in.Options) != "words" {
-		t.Fatalf("edit type field = %+v, want radio with words selected", in)
-	}
-	if in := findComponent(resp, "settings"); in == nil || !strings.Contains(in.Value, "words=bad,ugly") || !strings.Contains(in.Value, "threshold=2") {
-		t.Fatalf("edit settings field = %+v", in)
+	for _, btnID := range []string{"gui:amcontent:" + ruleID, "gui:amresponse:" + ruleID, "gui:amexempt:" + ruleID, "gui:amdelete:" + ruleID} {
+		if findComponent(resp, btnID) == nil {
+			t.Errorf("rule view is missing %s", btnID)
+		}
 	}
 
-	// Disable the rule, then edit it: the rule stays disabled.
-	id = e.component(100, "gui:amtoggle:badwords")
+	// Content panel: categories toggle on and off and stay saved.
+	id = e.component(100, "gui:amcontent:"+ruleID)
 	resp = interactionResponse(t, e.f, id)
-	if got, _ := e.b.db.GetAutomodRuleByName(1, "badwords"); got.Enabled {
-		t.Fatal("rule was not disabled")
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Categories on:** none") {
+		t.Fatalf("content view before toggles = %q", resp.Embeds[0].Description)
 	}
-	id = e.modal(100, "gui:amemodal:badwords", map[string]string{
-		"type": "words", "settings": "words=foo threshold=3 window=2h action=kick delete=off",
+	if btn := findComponent(resp, "gui:amcat:"+ruleID+":profanity"); btn == nil || btn.Style != 4 {
+		t.Fatalf("profanity button = %+v, want red off", btn)
+	}
+	id = e.component(100, "gui:amcat:"+ruleID+":profanity")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Categories on:** Profanity") {
+		t.Fatalf("content view after profanity on = %q", resp.Embeds[0].Description)
+	}
+	if btn := findComponent(resp, "gui:amcat:"+ruleID+":profanity"); btn == nil || btn.Style != 3 {
+		t.Fatalf("profanity button after on = %+v, want green on", btn)
+	}
+	id = e.component(100, "gui:amcat:"+ruleID+":insults")
+	_ = interactionResponse(t, e.f, id)
+	id = e.component(100, "gui:amcat:"+ruleID+":mentions")
+	_ = interactionResponse(t, e.f, id)
+	id = e.component(100, "gui:amcat:"+ruleID+":profanity")
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "Categories on:** Insults, Mention spam") {
+		t.Fatalf("content view after toggles = %q", resp.Embeds[0].Description)
+	}
+
+	// Content form renames the rule and saves words, allowed words and the limit.
+	id = e.component(100, "gui:amcontentedit:"+ruleID)
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "modal" || resp.CustomID != "gui:amcontentmodal:"+ruleID || resp.Title != "Rule content" {
+		t.Fatalf("content edit button gave: %+v", resp)
+	}
+	validateComponents(t, resp.Components)
+	if in := findComponent(resp, "name"); in == nil || in.Value != "badwords" {
+		t.Fatalf("content name field = %+v", in)
+	}
+	if in := findComponent(resp, "mention_limit"); in == nil || in.Value != "5" {
+		t.Fatalf("content limit field = %+v", in)
+	}
+	id = e.modal(100, "gui:amcontentmodal:"+ruleID, map[string]string{
+		"name": "badwords2", "words": "foo\nbar*", "allowed_words": "okay", "mention_limit": "7",
 	})
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
-	if !strings.Contains(resp.Embeds[0].Description, "Saved rule `badwords`") {
-		t.Fatalf("after edit rule = %q", resp.Embeds[0].Description)
+	if !strings.Contains(resp.Embeds[0].Description, "Content settings saved.") {
+		t.Fatalf("content save notice = %q", resp.Embeds[0].Description)
 	}
-	rule, err = e.b.db.GetAutomodRuleByName(1, "badwords")
+	rule, err = e.b.db.GetAutomodRuleByID(1, rule.ID)
 	if err != nil {
-		t.Fatalf("rule not found after edit: %v", err)
+		t.Fatal(err)
 	}
-	if rule.Enabled {
-		t.Error("edit turned a disabled rule back on")
-	}
-	if rule.Threshold != 3 || rule.WindowSeconds != 7200 || rule.Action != "kick" || rule.DeleteMessage || rule.DurationSeconds != 0 {
-		t.Fatalf("edited rule = %+v", rule)
-	}
-	if !strings.Contains(rule.Config, `"foo"`) || strings.Contains(rule.Config, `"bad"`) {
-		t.Fatalf("edited rule config = %s", rule.Config)
+	cfg = parseAutomodConfig(rule.Config)
+	if rule.Name != "badwords2" || len(cfg.Words) != 2 || cfg.Words[0] != "foo" || cfg.Words[1] != "bar*" || len(cfg.AllowedWords) != 1 || cfg.AllowedWords[0] != "okay" || cfg.MentionLimit != 7 || !automodHasCategory(cfg.Categories, "insults") || !automodHasCategory(cfg.Categories, "mentions") || automodHasCategory(cfg.Categories, "profanity") {
+		t.Fatalf("rule after content save = %+v, cfg %+v", rule, cfg)
 	}
 
-	// Editing a missing rule shows a notice.
-	id = e.component(100, "gui:amedit:missing")
+	// Response panel: block toggle, alert channel, time out and custom message.
+	id = e.component(100, "gui:amresponse:"+ruleID)
 	resp = interactionResponse(t, e.f, id)
-	if !strings.Contains(resp.Embeds[0].Description, "no longer exists") {
-		t.Fatalf("edit missing rule = %q", resp.Embeds[0].Description)
+	validateComponents(t, resp.Components)
+	if findComponent(resp, "gui:amalert:"+ruleID) == nil || findComponent(resp, "gui:amtimeout:"+ruleID) == nil {
+		t.Fatalf("response controls = %+v", resp.Components)
 	}
-	id = e.modal(100, "gui:amemodal:missing", map[string]string{"type": "words", "settings": "words=x"})
+	if btn := findComponent(resp, "gui:amblock:"+ruleID); btn == nil || btn.Label != "Block message: On" || btn.Style != 3 {
+		t.Fatalf("block toggle = %+v", btn)
+	}
+	id = e.component(100, "gui:amblock:"+ruleID)
 	resp = interactionResponse(t, e.f, id)
-	if !strings.Contains(resp.Embeds[0].Description, "no longer exists") {
-		t.Fatalf("edit missing rule modal = %q", resp.Embeds[0].Description)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Block message:** Off") {
+		t.Fatalf("response after block off = %q", resp.Embeds[0].Description)
+	}
+	if rule, _ = e.b.db.GetAutomodRuleByID(1, rule.ID); rule.DeleteMessage {
+		t.Fatal("block message was not turned off")
+	}
+	id = e.component(100, "gui:amblock:"+ruleID)
+	_ = interactionResponse(t, e.f, id)
+	if rule, _ = e.b.db.GetAutomodRuleByID(1, rule.ID); !rule.DeleteMessage {
+		t.Fatal("block message was not turned back on")
+	}
+	id = e.component(100, "gui:amalert:"+ruleID, "11")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Alert channel:** <#11>") {
+		t.Fatalf("response after alert = %q", resp.Embeds[0].Description)
+	}
+	id = e.component(100, "gui:amtimeout:"+ruleID, "300")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Time out member:** 5m") {
+		t.Fatalf("response after timeout = %q", resp.Embeds[0].Description)
+	}
+	rule, _ = e.b.db.GetAutomodRuleByID(1, rule.ID)
+	if rule.AlertChannelID != 11 || rule.Action != "mute" || rule.DurationSeconds != 300 {
+		t.Fatalf("response saved rule = %+v", rule)
+	}
+	id = e.component(100, "gui:ammessage:"+ruleID)
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "modal" || resp.CustomID != "gui:ammsgmodal:"+ruleID || resp.Title != "Blocked message" {
+		t.Fatalf("message button gave: %+v", resp)
+	}
+	validateComponents(t, resp.Components)
+	if in := findComponent(resp, "message"); in == nil || in.Value != "" {
+		t.Fatalf("message field = %+v, want empty", in)
+	}
+	id = e.modal(100, "gui:ammsgmodal:"+ruleID, map[string]string{"message": "No spam here."})
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Custom blocked message:** No spam here.") {
+		t.Fatalf("response after message = %q", resp.Embeds[0].Description)
+	}
+	if rule, _ = e.b.db.GetAutomodRuleByID(1, rule.ID); rule.CustomMessage != "No spam here." {
+		t.Fatalf("custom message = %q", rule.CustomMessage)
 	}
 
-	// A plain member cannot open the add form or submit it.
+	// Exemptions panel and form.
+	id = e.component(100, "gui:amexempt:"+ruleID)
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Admins and members with Manage Server are always exempt.") {
+		t.Fatalf("exempt view = %q", resp.Embeds[0].Description)
+	}
+	id = e.component(100, "gui:amexemptedit:"+ruleID)
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "modal" || resp.CustomID != "gui:amexemptmodal:"+ruleID || resp.Title != "Exemptions" {
+		t.Fatalf("exempt edit button gave: %+v", resp)
+	}
+	validateComponents(t, resp.Components)
+	if in := findComponent(resp, "exempt_roles"); in == nil || in.Type != 6 {
+		t.Fatalf("exempt roles field = %+v", in)
+	}
+	if in := findComponent(resp, "exempt_channels"); in == nil || in.Type != 8 {
+		t.Fatalf("exempt channels field = %+v", in)
+	}
+	id = e.modalFields(100, "gui:amexemptmodal:"+ruleID, map[string]any{
+		"exempt_roles": []int{7, 8}, "exempt_channels": []int{10},
+	})
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Exemptions saved.") {
+		t.Fatalf("exempt save notice = %q", resp.Embeds[0].Description)
+	}
+	rule, _ = e.b.db.GetAutomodRuleByID(1, rule.ID)
+	if len(automodParseIDList(rule.ExemptRoles)) != 2 || len(automodParseIDList(rule.ExemptChannels)) != 1 {
+		t.Fatalf("saved exemptions = %q %q", rule.ExemptRoles, rule.ExemptChannels)
+	}
+
+	// Missing rules show a notice instead of crashing.
+	id = e.component(100, "gui:amopen:999")
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "no longer exists") {
+		t.Fatalf("missing rule view = %q", resp.Embeds[0].Description)
+	}
+
+	// A plain member cannot create or open rules.
 	id = e.component(200, "gui:amadd")
 	resp = interactionResponse(t, e.f, id)
 	if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
 		t.Fatalf("regular member on add rule got: %+v", resp)
 	}
-	id = e.modal(200, "gui:ammodal", map[string]string{"name": "nope", "type": "caps"})
+	id = e.modal(200, "gui:amcreatemodal", map[string]string{"name": "nope"})
 	resp = interactionResponse(t, e.f, id)
 	if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
 		t.Fatalf("regular member on add rule modal got: %+v", resp)
+	}
+}
+
+func TestGUIAutomodCategoryEditing(t *testing.T) {
+	e := newTestEnv(t)
+	rule := &store.AutomodRule{
+		CommunityID: 1, Name: "cats", Enabled: true, TriggerType: "multi",
+		Config:    `{"categories":["insults"],"mention_limit":5}`,
+		Threshold: 1, WindowSeconds: 600, Action: "none", DeleteMessage: true,
+		ExemptRoles: "[]", ExemptChannels: "[]", CreatedAt: nowUnix(),
+	}
+	if err := e.b.db.CreateAutomodRule(rule); err != nil {
+		t.Fatal(err)
+	}
+	ruleID := int64String(rule.ID)
+
+	// Content view lists all categories in a select menu and opens the detail view.
+	id := e.component(100, "gui:amcontent:"+ruleID)
+	resp := interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	sel := findComponent(resp, "gui:amcatview")
+	if sel == nil || sel.Type != 3 || len(sel.Options) != 5 {
+		t.Fatalf("category picker = %+v, want 5 preset categories", sel)
+	}
+	if btn := findComponent(resp, "gui:amcat:"+ruleID+":insults"); btn == nil || btn.Style != 3 {
+		t.Fatalf("insults toggle = %+v, want green on", btn)
+	}
+	if findComponent(resp, "gui:amcatadd:"+ruleID) == nil {
+		t.Fatal("content view is missing Add category")
+	}
+	id = e.component(100, "gui:amcatview", ruleID+":insults")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if resp.Embeds[0].Title != "Category: Insults" || !strings.Contains(resp.Embeds[0].Description, `\bidiot\b`) {
+		t.Fatalf("insults category view = %+v", resp.Embeds[0])
+	}
+	if findComponent(resp, "gui:amcatedit:"+ruleID+":insults") == nil || findComponent(resp, "gui:amcatreset:"+ruleID+":insults") == nil {
+		t.Fatalf("built-in category controls = %+v", resp.Components)
+	}
+	if findComponent(resp, "gui:amcatdel:"+ruleID+":insults") != nil {
+		t.Fatal("built-in category has a delete button")
+	}
+
+	// Edit patterns opens a prefilled modal. A bad regex saves nothing.
+	id = e.component(100, "gui:amcatedit:"+ruleID+":insults")
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "modal" || resp.CustomID != "gui:amcatmodal:"+ruleID+":insults" || resp.Title != "Edit category" {
+		t.Fatalf("edit patterns button gave: %+v", resp)
+	}
+	validateComponents(t, resp.Components)
+	if in := findComponent(resp, "patterns"); in == nil || !strings.Contains(in.Value, `\bidiot\b`) {
+		t.Fatalf("prefilled patterns = %+v", in)
+	}
+	id = e.modal(100, "gui:amcatmodal:"+ruleID+":insults", map[string]string{"patterns": "("})
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "update" || !strings.Contains(resp.Embeds[0].Description, "Invalid regex") {
+		t.Fatalf("bad regex reply = %+v", resp)
+	}
+	if got, _ := e.b.db.GetAutomodRuleByID(1, rule.ID); parseAutomodConfig(got.Config).CategoryPatterns["insults"] != nil {
+		t.Fatal("bad regex changed the category patterns")
+	}
+
+	// A valid edit saves the new regex patterns.
+	id = e.modal(100, "gui:amcatmodal:"+ruleID+":insults", map[string]string{"patterns": `\bfoo\b` + "\n" + `\bbar\b`})
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Category saved.") {
+		t.Fatalf("category save notice = %q", resp.Embeds[0].Description)
+	}
+	got, err := e.b.db.GetAutomodRuleByID(1, rule.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := parseAutomodConfig(got.Config)
+	if len(cfg.CategoryPatterns["insults"]) != 2 || cfg.CategoryPatterns["insults"][0] != `\bfoo\b` {
+		t.Fatalf("saved insults patterns = %+v", cfg.CategoryPatterns)
+	}
+
+	// The edited category blocks only its new patterns, so "idiot" is clean now.
+	e.f.resetCalls()
+	e.sendMessage(10, 2, "sam", "you are an idiot")
+	if del := e.f.callsMatching("DELETE", "/channels/10/messages/"); len(del) != 0 {
+		t.Fatalf("old insult pattern still triggered: %+v", del)
+	}
+	e.f.resetCalls()
+	m := e.sendMessage(10, 2, "sam", "foo bar")
+	if del := e.f.callsMatching("DELETE", fmt.Sprintf("/channels/10/messages/%d", m)); len(del) != 1 {
+		t.Fatalf("edited insult pattern delete calls = %d, want 1", len(del))
+	}
+
+	// Add a custom category. A bad regex is refused.
+	id = e.component(100, "gui:amcatadd:"+ruleID)
+	resp = interactionResponse(t, e.f, id)
+	if resp.Type != "modal" || resp.CustomID != "gui:amcataddmodal:"+ruleID || resp.Title != "Add category" {
+		t.Fatalf("add category button gave: %+v", resp)
+	}
+	validateComponents(t, resp.Components)
+	if findComponent(resp, "name") == nil || findComponent(resp, "patterns") == nil {
+		t.Fatalf("add category fields = %+v", resp.Components)
+	}
+	id = e.modal(100, "gui:amcataddmodal:"+ruleID, map[string]string{"name": "Money spam", "patterns": "["})
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "Invalid regex") {
+		t.Fatalf("bad custom regex = %q", resp.Embeds[0].Description)
+	}
+	if got, _ := e.b.db.GetAutomodRuleByID(1, rule.ID); len(parseAutomodConfig(got.Config).CustomCategories) != 0 {
+		t.Fatal("bad custom category was saved")
+	}
+	id = e.modal(100, "gui:amcataddmodal:"+ruleID, map[string]string{"name": "Money spam", "patterns": `\bfree\s+money\b`})
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if resp.Embeds[0].Title != "Category: Money spam" || !strings.Contains(resp.Embeds[0].Description, "created and turned on") {
+		t.Fatalf("after add category = %+v", resp.Embeds[0])
+	}
+	got, _ = e.b.db.GetAutomodRuleByID(1, rule.ID)
+	cfg = parseAutomodConfig(got.Config)
+	if len(cfg.CustomCategories) != 1 || cfg.CustomCategories[0].Key != "custom1" || !automodHasCategory(cfg.Categories, "custom1") {
+		t.Fatalf("custom category config = %+v", cfg)
+	}
+	if findComponent(resp, "gui:amcatdel:"+ruleID+":custom1") == nil {
+		t.Fatal("custom category view is missing Delete category")
+	}
+
+	// The custom category blocks a matching message.
+	e.f.resetCalls()
+	m = e.sendMessage(10, 2, "sam", "get free money now")
+	if del := e.f.callsMatching("DELETE", fmt.Sprintf("/channels/10/messages/%d", m)); len(del) != 1 {
+		t.Fatalf("custom category delete calls = %d, want 1", len(del))
+	}
+
+	// Content view now lists 6 categories.
+	id = e.component(100, "gui:amcontent:"+ruleID)
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if sel := findComponent(resp, "gui:amcatview"); sel == nil || len(sel.Options) != 6 {
+		t.Fatalf("category picker after add = %+v", sel)
+	}
+
+	// Edit the custom category name and patterns.
+	id = e.component(100, "gui:amcatedit:"+ruleID+":custom1")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if in := findComponent(resp, "name"); in == nil || in.Value != "Money spam" {
+		t.Fatalf("custom category name field = %+v", in)
+	}
+	id = e.modal(100, "gui:amcatmodal:"+ruleID+":custom1", map[string]string{"name": "Cash spam", "patterns": `\bcash\b`})
+	resp = interactionResponse(t, e.f, id)
+	if resp.Embeds[0].Title != "Category: Cash spam" || !strings.Contains(resp.Embeds[0].Description, "Category saved.") {
+		t.Fatalf("after edit custom category = %+v", resp.Embeds[0])
+	}
+	got, _ = e.b.db.GetAutomodRuleByID(1, rule.ID)
+	cfg = parseAutomodConfig(got.Config)
+	if cfg.CustomCategories[0].Label != "Cash spam" || len(cfg.CustomCategories[0].Patterns) != 1 || cfg.CustomCategories[0].Patterns[0] != `\bcash\b` {
+		t.Fatalf("edited custom category = %+v", cfg.CustomCategories)
+	}
+
+	// Reset a built-in category back to its defaults.
+	id = e.component(100, "gui:amcatreset:"+ruleID+":insults")
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "reset to defaults") {
+		t.Fatalf("reset category reply = %q", resp.Embeds[0].Description)
+	}
+	got, _ = e.b.db.GetAutomodRuleByID(1, rule.ID)
+	if _, ok := parseAutomodConfig(got.Config).CategoryPatterns["insults"]; ok {
+		t.Fatal("reset did not remove the custom insults patterns")
+	}
+
+	// Built-in categories cannot be deleted.
+	id = e.component(100, "gui:amcatdel:"+ruleID+":insults")
+	resp = interactionResponse(t, e.f, id)
+	if !strings.Contains(resp.Embeds[0].Description, "Built-in categories can be turned off") {
+		t.Fatalf("built-in delete reply = %q", resp.Embeds[0].Description)
+	}
+
+	// Delete the custom category.
+	id = e.component(100, "gui:amcatdel:"+ruleID+":custom1")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Deleted category `Cash spam`") {
+		t.Fatalf("delete custom category reply = %q", resp.Embeds[0].Description)
+	}
+	got, _ = e.b.db.GetAutomodRuleByID(1, rule.ID)
+	cfg = parseAutomodConfig(got.Config)
+	if len(cfg.CustomCategories) != 0 || automodHasCategory(cfg.Categories, "custom1") {
+		t.Fatalf("config after delete custom category = %+v", cfg)
+	}
+
+	// A plain member cannot use the category controls.
+	for _, action := range []string{"gui:amcatview", "gui:amcatadd:" + ruleID, "gui:amcatedit:" + ruleID + ":insults", "gui:amcatdel:" + ruleID + ":insults", "gui:amcatreset:" + ruleID + ":insults"} {
+		id = e.component(200, action, ruleID+":insults")
+		resp = interactionResponse(t, e.f, id)
+		if resp.Type != "reply" || !resp.Ephemeral || !strings.Contains(resp.Content, "permission") {
+			t.Fatalf("regular member on %s got: %+v", action, resp)
+		}
+	}
+}
+
+func TestGUIMenuLastRow(t *testing.T) {
+	e := newTestEnv(t)
+
+	// Home ends with a Refresh row and has no module toggle.
+	id := e.component(100, "gui:home")
+	resp := interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	last := resp.Components[len(resp.Components)-1]
+	if len(last.Components) != 1 || last.Components[0].CustomID != "gui:home" || last.Components[0].Label != "Refresh" {
+		t.Fatalf("home last row = %+v, want only Refresh", last.Components)
+	}
+
+	// Every module panel ends with optional action, Back, then the module toggle.
+	for _, m := range moduleDefs {
+		id = e.component(100, "gui:"+m.Action)
+		resp = interactionResponse(t, e.f, id)
+		validateComponents(t, resp.Components)
+		if len(resp.Components) == 0 {
+			t.Errorf("panel %s has no rows", m.Key)
+			continue
+		}
+		last = resp.Components[len(resp.Components)-1]
+		n := len(last.Components)
+		if n < 2 || n > 3 {
+			t.Errorf("panel %s last row has %d buttons: %+v", m.Key, n, last.Components)
+			continue
+		}
+		if last.Components[n-1].CustomID != "gui:modtoggle:"+m.Key || last.Components[n-2].CustomID != "gui:home" || last.Components[n-2].Label != "Back" {
+			t.Errorf("panel %s last row = %+v, want action (optional), Back, module toggle", m.Key, last.Components)
+		}
+		for i := 0; i < len(resp.Components)-1; i++ {
+			for _, c := range resp.Components[i].Components {
+				if strings.HasPrefix(c.CustomID, "gui:modtoggle:") {
+					t.Errorf("panel %s has a module toggle above the last row", m.Key)
+				}
+			}
+		}
 	}
 }
 

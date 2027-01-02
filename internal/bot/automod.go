@@ -16,14 +16,30 @@ import (
 	"yagpmb/internal/store"
 )
 
+// automodCustomCategory is one member-made content category with regex patterns.
+type automodCustomCategory struct {
+	Key      string   `json:"key"`
+	Label    string   `json:"label"`
+	Patterns []string `json:"patterns"`
+}
+
 // automodConfig is the JSON stored in automod_rules.config.
 type automodConfig struct {
-	Count   int      `json:"count,omitempty"`   // spam: identical messages; mentions: number of mentions
-	Seconds int      `json:"seconds,omitempty"` // spam: time limit
-	Percent int      `json:"percent,omitempty"` // caps: minimum percentage of capital letters
-	MinLen  int      `json:"minlen,omitempty"`  // caps: minimum number of letters
-	Words   []string `json:"words,omitempty"`   // words: bad words
-	Domains []string `json:"domains,omitempty"` // links: allowed domains
+	Count            int                     `json:"count,omitempty"`             // spam: identical messages; mentions: number of mentions
+	Seconds          int                     `json:"seconds,omitempty"`           // spam: time limit
+	Percent          int                     `json:"percent,omitempty"`           // caps: minimum percentage of capital letters
+	MinLen           int                     `json:"minlen,omitempty"`            // caps: minimum number of letters
+	Words            []string                `json:"words,omitempty"`             // words: bad words
+	Domains          []string                `json:"domains,omitempty"`           // links: allowed domains
+	Pattern          string                  `json:"pattern,omitempty"`           // regex: the regular expression
+	CaseSensitive    bool                    `json:"case_sensitive,omitempty"`    // regex: case-sensitive matching
+	Categories       []string                `json:"categories,omitempty"`        // multi rules: preset categories to block
+	AllowedWords     []string                `json:"allowed_words,omitempty"`     // multi rules: words and phrases that never trigger
+	SpamCount        int                     `json:"spam_count,omitempty"`        // multi rules: identical messages before spam triggers
+	SpamSeconds      int                     `json:"spam_seconds,omitempty"`      // multi rules: spam time window
+	MentionLimit     int                     `json:"mention_limit,omitempty"`     // multi rules: mentions before mention spam triggers
+	CategoryPatterns map[string][]string     `json:"category_patterns,omitempty"` // multi rules: edited regex patterns per built-in category
+	CustomCategories []automodCustomCategory `json:"custom_categories,omitempty"` // multi rules: custom categories
 }
 
 var (
@@ -47,9 +63,9 @@ func automodHelpText() string {
 		"`/automod enable name:<name>` / `/automod disable name:<name>` — turns a rule on or off\n" +
 		"`/automod remove name:<name>` — deletes a rule\n" +
 		"`/automod add name:<name> type:<type> settings:<key=value ...>`\n" +
-		"Types: `spam`, `links`, `invites`, `words`, `caps`, `mentions`.\n" +
-		"Settings: `threshold=N` (violations before the action, default 1), `window=10m` (timeframe), `action=mute|kick|ban`, `duration=10m` (mute length or timed ban length; ban 0 = permanent), `delete=on|off` (delete the message, default on).\n" +
-		"Type settings: `spam`: `count=4 seconds=30` (identical messages in a row); `links`: `domains=a.com,b.com` (allowed domains); `words`: `words=badword1,badword2`; `caps`: `percent=70 minlen=10`; `mentions`: `count=5`.\n" +
+		"Types: `spam`, `links`, `invites`, `words`, `caps`, `mentions`, `regex`.\n" +
+		"Settings: `threshold=N` (violations before the action, default 1), `window=10m` (timeframe), `action=warn|mute|kick|ban`, `duration=10m` (mute length or timed ban length; ban 0 = permanent), `delete=on|off` (delete the message, default on).\n" +
+		"Type settings: `spam`: `count=4 seconds=30` (identical messages in a row); `links`: `domains=a.com,b.com` (allowed domains); `words`: `words=badword1,badword2`; `caps`: `percent=70 minlen=10`; `mentions`: `count=5`; `regex`: `pattern=...` and optional `case_sensitive=on|off`.\n" +
 		"The action runs when a member reaches `threshold` violations of the rule inside `window`. Example: `/automod add name:badwords type:words settings:words=foo,bar threshold=2 window=1h action=mute duration=30m`"
 }
 
@@ -163,6 +179,8 @@ func normalizeAutomodType(t string) string {
 		return "caps"
 	case "mentions", "mention":
 		return "mentions"
+	case "regex", "regexp":
+		return "regex"
 	}
 	return ""
 }
@@ -227,7 +245,7 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 	}
 	triggerType := normalizeAutomodType(args[1])
 	if triggerType == "" {
-		return nil, "❌ Type must be one of: spam, links, invites, words, caps, mentions.", nil
+		return nil, "❌ Type must be one of: spam, links, invites, words, caps, mentions, regex.", nil
 	}
 
 	rule := &store.AutomodRule{
@@ -302,6 +320,17 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 					cfg.Domains = append(cfg.Domains, nd)
 				}
 			}
+		case "pattern", "regex":
+			cfg.Pattern = val
+			if cfg.Pattern == "" {
+				return nil, "❌ `pattern` needs a regular expression.", nil
+			}
+		case "case_sensitive":
+			cs, ok := parseBoolOption(val)
+			if !ok {
+				return nil, "❌ `case_sensitive` must be on or off.", nil
+			}
+			cfg.CaseSensitive = cs
 		case "threshold":
 			n, ok := intVal(1, 1000)
 			if !ok {
@@ -319,8 +348,8 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 			rule.WindowSeconds = int(d / time.Second)
 		case "action":
 			act := strings.ToLower(val)
-			if act != "mute" && act != "kick" && act != "ban" {
-				return nil, "❌ `action` must be mute, kick or ban.", nil
+			if act != "warn" && act != "mute" && act != "kick" && act != "ban" {
+				return nil, "❌ `action` must be warn, mute, kick or ban.", nil
 			}
 			rule.Action = act
 		case "duration":
@@ -337,7 +366,7 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 			}
 			rule.DeleteMessage = del
 		default:
-			return nil, "❌ Unknown option `" + key + "`. Options: count, seconds, percent, minlen, words, domains, threshold, window, action, duration, delete.", nil
+			return nil, "❌ Unknown option `" + key + "`. Options: count, seconds, percent, minlen, words, domains, pattern, case_sensitive, threshold, window, action, duration, delete.", nil
 		}
 	}
 
@@ -374,10 +403,26 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 		if cfg.Count < 1 || cfg.Count > 100 {
 			return nil, "❌ `count` for mentions must be between 1 and 100.", nil
 		}
+	case "regex":
+		if strings.TrimSpace(cfg.Pattern) == "" {
+			return nil, "❌ The regex type needs a pattern: `pattern=^spam.*`.", nil
+		}
+		if len(cfg.Pattern) > 500 {
+			return nil, "❌ The regex pattern must be 500 characters or fewer.", nil
+		}
+		expr := "(?m)" + cfg.Pattern
+		if !cfg.CaseSensitive {
+			expr = "(?mi)" + cfg.Pattern
+		}
+		if _, err := regexp.Compile(expr); err != nil {
+			return nil, "❌ Invalid regex pattern: " + err.Error(), nil
+		}
 	}
 
 	// Action duration rules.
 	switch rule.Action {
+	case "warn":
+		rule.DurationSeconds = 0
 	case "kick":
 		rule.DurationSeconds = 0
 	case "mute":
@@ -480,6 +525,15 @@ func automodSettingsString(rule *store.AutomodRule) string {
 		parts = append(parts, fmt.Sprintf("percent=%d", percent), fmt.Sprintf("minlen=%d", minlen))
 	case "mentions":
 		parts = append(parts, fmt.Sprintf("count=%d", automodMentionThreshold(c)))
+	case "regex":
+		if c.Pattern != "" {
+			parts = append(parts, "pattern="+c.Pattern)
+		}
+		if c.CaseSensitive {
+			parts = append(parts, "case_sensitive=on")
+		} else {
+			parts = append(parts, "case_sensitive=off")
+		}
 	}
 	return strings.Join(parts, " ")
 }
@@ -521,6 +575,9 @@ func automodCapsParams(c automodConfig) (percent, minlen int) {
 
 func automodTriggerSummary(rule *store.AutomodRule) string {
 	c := parseAutomodConfig(rule.Config)
+	if rule.TriggerType == "multi" {
+		return automodMultiTriggerSummary(rule, c)
+	}
 	switch rule.TriggerType {
 	case "spam":
 		count, seconds := automodSpamParams(c)
@@ -539,11 +596,19 @@ func automodTriggerSummary(rule *store.AutomodRule) string {
 		return fmt.Sprintf("caps (at least %d%% capitals, %d+ letters)", percent, minlen)
 	case "mentions":
 		return fmt.Sprintf("mentions (%d or more)", automodMentionThreshold(c))
+	case "regex":
+		if c.Pattern != "" {
+			return "regex (" + truncate(c.Pattern, 300) + ")"
+		}
+		return "regex"
 	}
 	return rule.TriggerType
 }
 
 func automodEffectSummary(rule *store.AutomodRule) string {
+	if rule.TriggerType == "multi" {
+		return automodMultiEffectSummary(rule)
+	}
 	var parts []string
 	if rule.DeleteMessage {
 		parts = append(parts, "delete message")
@@ -559,6 +624,8 @@ func automodEffectSummary(rule *store.AutomodRule) string {
 		}
 	case "kick":
 		parts = append(parts, "kick")
+	case "warn":
+		parts = append(parts, "warn")
 	default:
 		parts = append(parts, rule.Action)
 	}
@@ -575,6 +642,9 @@ func automodEffectSummary(rule *store.AutomodRule) string {
 
 // handleAutomod checks all enabled rules for a new message. It reports whether any rule matched.
 func (b *Bot) handleAutomod(msg *mooted.Message, now time.Time) bool {
+	if !b.moduleActive(msg.CommunityID, "automod") {
+		return false
+	}
 	rules, err := b.db.ListAutomodRules(msg.CommunityID)
 	if err != nil {
 		b.log.Warn("could not load automod rules", "community_id", msg.CommunityID, "err", err)
@@ -591,6 +661,9 @@ func (b *Bot) handleAutomod(msg *mooted.Message, now time.Time) bool {
 	for i := range rules {
 		rule := &rules[i]
 		if !rule.Enabled {
+			continue
+		}
+		if b.automodExempt(rule, msg) {
 			continue
 		}
 		triggered, detail := b.automodTriggered(rule, msg, key, now)
@@ -626,7 +699,7 @@ func (b *Bot) handleAutomod(msg *mooted.Message, now time.Time) bool {
 			threshold = 1
 		}
 		if count >= threshold {
-			b.applyAutomodAction(rule, msg)
+			b.applyAutomodAction(rule, msg, detail)
 			if err := b.db.ClearAutomodViolations(msg.CommunityID, rule.ID, msg.Author.ID); err != nil {
 				b.log.Warn("could not clear automod violations", "err", err)
 			}
@@ -637,6 +710,9 @@ func (b *Bot) handleAutomod(msg *mooted.Message, now time.Time) bool {
 
 func (b *Bot) automodTriggered(rule *store.AutomodRule, msg *mooted.Message, key string, now time.Time) (bool, string) {
 	cfg := parseAutomodConfig(rule.Config)
+	if rule.TriggerType == "multi" {
+		return b.evaluateAutomodMulti(rule, cfg, msg, key, now)
+	}
 	content := msg.Content
 
 	if rule.TriggerType == "spam" {
@@ -725,6 +801,22 @@ func evaluateAutomodText(triggerType string, cfg automodConfig, content string, 
 			return true, fmt.Sprintf("%d mentions", mentionCount)
 		}
 		return false, ""
+	case "regex":
+		if strings.TrimSpace(cfg.Pattern) == "" {
+			return false, ""
+		}
+		expr := "(?m)" + cfg.Pattern
+		if !cfg.CaseSensitive {
+			expr = "(?mi)" + cfg.Pattern
+		}
+		re, err := regexp.Compile(expr)
+		if err != nil {
+			return false, ""
+		}
+		if re.MatchString(content) {
+			return true, "regex matched"
+		}
+		return false, ""
 	}
 	return false, ""
 }
@@ -807,13 +899,28 @@ func containsWord(content, word string) bool {
 	return false
 }
 
-// applyAutomodAction runs the configured punishment after enough violations.
-func (b *Bot) applyAutomodAction(rule *store.AutomodRule, msg *mooted.Message) {
+// applyAutomodAction runs the configured responses after enough violations.
+func (b *Bot) applyAutomodAction(rule *store.AutomodRule, msg *mooted.Message, detail string) {
 	modName := "Automoderator (" + rule.Name + ")"
 	reason := truncate("Automod: "+rule.Name, 500)
 	now := time.Now()
+	b.applyAutomodAlerts(rule, msg, detail)
 
 	switch rule.Action {
+	case "warn":
+		w := &store.Warning{
+			CommunityID:   msg.CommunityID,
+			UserID:        msg.Author.ID,
+			ModeratorID:   0,
+			ModeratorName: modName,
+			Reason:        reason,
+			CreatedAt:     now.Unix(),
+		}
+		if _, err := b.db.AddWarning(w); err != nil {
+			b.log.Warn("automod warn failed", "community_id", msg.CommunityID, "rule", rule.Name, "user_id", msg.Author.ID, "err", err)
+			return
+		}
+		b.logModAction(msg.CommunityID, "warn", msg.Author.ID, msg.Author.Name(), 0, modName, reason, 0)
 	case "mute":
 		dur := time.Duration(rule.DurationSeconds) * time.Second
 		if dur < time.Minute {

@@ -52,6 +52,10 @@ var guiLogKinds = []struct {
 	{"leave", "Leave logs", "Members who leave"},
 	{"names", "Name change logs", "Nickname and username changes"},
 	{"messages", "Message logs", "Edited and deleted messages"},
+	{"channels", "Channel logs", "Created, edited and deleted channels"},
+	{"roles", "Role logs", "Created, edited and deleted roles"},
+	{"voice", "Voice logs", "Members joining and leaving voice"},
+	{"bans", "Ban logs", "Members banned and unbanned"},
 }
 
 // registerGUI adds the /gui command that opens the control panel.
@@ -92,6 +96,14 @@ func (b *Bot) cmdGUI(c *CmdCtx) error {
 func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 	if strings.HasPrefix(in.CustomID, giveawayPrefix) {
 		b.handleGiveawayComponent(in)
+		return
+	}
+	if strings.HasPrefix(in.CustomID, ticketPrefix) {
+		b.handleTicketComponent(in)
+		return
+	}
+	if strings.HasPrefix(in.CustomID, verifyPrefix) {
+		b.handleVerifyComponent(in)
 		return
 	}
 	if !strings.HasPrefix(in.CustomID, guiPrefix) {
@@ -147,17 +159,47 @@ func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 	case "gwdel":
 		b.guiHandleGWDelete(in, arg)
 	case "automod":
-		b.guiHandleAutomodList(in)
+		b.guiAutomodList(in)
 	case "amadd":
-		b.guiHandleAutomodAddForm(in)
+		b.guiAutomodAddForm(in)
 	case "amrule":
-		b.guiHandleAutomodRule(in)
-	case "amedit":
-		b.guiHandleAutomodEditForm(in, arg)
+		b.guiAutomodPick(in)
+	case "amopen":
+		b.guiAutomodOpen(in, arg, "")
+	case "amcontent":
+		b.guiAutomodContent(in, arg)
+	case "amresponse":
+		b.guiAutomodResponse(in, arg)
+	case "amexempt":
+		b.guiAutomodExempt(in, arg)
 	case "amtoggle":
-		b.guiHandleAutomodToggle(in, arg)
-	case "amdel":
-		b.guiHandleAutomodDelete(in, arg)
+		b.guiAutomodToggle(in, arg)
+	case "amdelete":
+		b.guiAutomodDelete(in, arg)
+	case "amcat":
+		b.guiAutomodCategoryToggle(in, arg)
+	case "amcatview":
+		b.guiAutomodCategoryPick(in)
+	case "amcatadd":
+		b.guiAutomodCategoryAddForm(in, arg)
+	case "amcatedit":
+		b.guiAutomodCategoryEditForm(in, arg)
+	case "amcatdel":
+		b.guiAutomodCategoryDelete(in, arg)
+	case "amcatreset":
+		b.guiAutomodCategoryReset(in, arg)
+	case "amcontentedit":
+		b.guiAutomodContentForm(in, arg)
+	case "amblock":
+		b.guiAutomodBlockToggle(in, arg)
+	case "amalert":
+		b.guiAutomodAlertSelect(in, arg)
+	case "amtimeout":
+		b.guiAutomodTimeoutSelect(in, arg)
+	case "ammessage":
+		b.guiAutomodMessageForm(in, arg)
+	case "amexemptedit":
+		b.guiAutomodExemptForm(in, arg)
 	case "cc":
 		b.guiHandleCCList(in)
 	case "ccpick":
@@ -170,6 +212,68 @@ func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 		b.guiHandleCCDelete(in, arg)
 	case "ccadd":
 		b.guiHandleCCAdd(in)
+	case "rep":
+		b.guiHandleRep(in)
+	case "repedit":
+		b.guiHandleRepEditForm(in)
+	case "tickets":
+		b.guiHandleTickets(in)
+	case "ticketedit":
+		b.guiHandleTicketEditForm(in)
+	case "ticketpanel":
+		b.guiHandleTicketPanelPost(in)
+	case "verify":
+		b.guiHandleVerification(in)
+	case "verifyedit":
+		b.guiHandleVerifyEditForm(in)
+	case "verifyoff":
+		b.guiHandleVerifyDisable(in)
+	case "verifypanel":
+		b.guiHandleVerifyPostPanel(in)
+	case "voiceroles":
+		b.guiHandleVoiceRoles(in)
+	case "vradd":
+		b.guiHandleVRAddForm(in)
+	case "vrremove":
+		b.guiHandleVRRemove(in)
+	case "stats":
+		b.guiHandleStats(in)
+	case "statsadd":
+		b.guiHandleStatsAddForm(in)
+	case "statsdel":
+		b.guiHandleStatsRemove(in)
+	case "statsrefresh":
+		b.guiHandleStatsRefresh(in)
+	case "feeds":
+		b.guiHandleFeeds(in)
+	case "feedadd":
+		b.guiHandleFeedAddForm(in)
+	case "feeddel":
+		b.guiHandleFeedRemove(in)
+	case "feedcheck":
+		b.guiHandleFeedCheck(in)
+	case "trivia":
+		b.guiHandleTrivia(in)
+	case "triviareset":
+		b.guiHandleTriviaReset(in)
+	case "reminders":
+		b.guiHandleReminders(in)
+	case "reminderdel":
+		b.guiHandleReminderDelete(in)
+	case "modpanel":
+		b.guiHandleModOverview(in)
+	case "bulkroles":
+		b.guiHandleBulkRoles(in)
+	case "bulkform":
+		b.guiHandleBulkForm(in)
+	case "modtoggle":
+		b.guiHandleModuleToggle(in, arg)
+	case "leveling":
+		b.guiHandleLeveling(in)
+	case "leveledit":
+		b.guiHandleLevelEditForm(in)
+	case "levelreset":
+		b.guiHandleLevelReset(in)
 	default:
 		b.respondInteraction(in, "❌ This control is not supported. Run `/gui` again.")
 	}
@@ -181,16 +285,40 @@ func (b *Bot) handleModalSubmit(in *mooted.Interaction) {
 		b.guiHandleCCModalAdd(in)
 	case strings.HasPrefix(in.CustomID, guiCCEditModalPrefix):
 		b.guiHandleCCModalEdit(in, strings.TrimPrefix(in.CustomID, guiCCEditModalPrefix))
-	case in.CustomID == guiAutomodModalID:
-		b.guiHandleAutomodModalAdd(in)
-	case strings.HasPrefix(in.CustomID, guiAutomodEditModalPrefix):
-		b.guiHandleAutomodModalEdit(in, strings.TrimPrefix(in.CustomID, guiAutomodEditModalPrefix))
+	case in.CustomID == guiAutomodCreateModalID:
+		b.guiAutomodCreateModal(in)
+	case strings.HasPrefix(in.CustomID, guiAutomodCategoryAddModalPrefix):
+		b.guiAutomodCategoryAddModal(in, strings.TrimPrefix(in.CustomID, guiAutomodCategoryAddModalPrefix))
+	case strings.HasPrefix(in.CustomID, guiAutomodCategoryModalPrefix):
+		b.guiAutomodCategoryModal(in, strings.TrimPrefix(in.CustomID, guiAutomodCategoryModalPrefix))
+	case strings.HasPrefix(in.CustomID, guiAutomodContentModalPrefix):
+		b.guiAutomodContentModal(in, strings.TrimPrefix(in.CustomID, guiAutomodContentModalPrefix))
+	case strings.HasPrefix(in.CustomID, guiAutomodMessageModalPrefix):
+		b.guiAutomodMessageModal(in, strings.TrimPrefix(in.CustomID, guiAutomodMessageModalPrefix))
+	case strings.HasPrefix(in.CustomID, guiAutomodExemptModalPrefix):
+		b.guiAutomodExemptModal(in, strings.TrimPrefix(in.CustomID, guiAutomodExemptModalPrefix))
 	case in.CustomID == guiRRCreateModalID:
 		b.guiHandleRRModalCreate(in)
 	case strings.HasPrefix(in.CustomID, guiRRAddModalPrefix):
 		b.guiHandleRRModalAddOption(in, strings.TrimPrefix(in.CustomID, guiRRAddModalPrefix))
 	case in.CustomID == guiGWCreateModalID:
 		b.guiHandleGWModalCreate(in)
+	case in.CustomID == guiRepModalID:
+		b.guiHandleRepModal(in)
+	case in.CustomID == guiTicketModalID:
+		b.guiHandleTicketModal(in)
+	case in.CustomID == guiVerifyModalID:
+		b.guiHandleVerifyModal(in)
+	case in.CustomID == guiVRModalID:
+		b.guiHandleVRModal(in)
+	case in.CustomID == guiStatsModalID:
+		b.guiHandleStatsModal(in)
+	case in.CustomID == guiFeedModalID:
+		b.guiHandleFeedModal(in)
+	case in.CustomID == guiBulkModalID:
+		b.guiHandleBulkModal(in)
+	case in.CustomID == guiLevelModalID:
+		b.guiHandleLevelModal(in)
 	}
 }
 
@@ -286,6 +414,11 @@ func (b *Bot) guiOpen(in *mooted.Interaction, embed mooted.Embed, components []m
 
 // guiUpdate edits the panel message in place. Failures are logged only.
 func (b *Bot) guiUpdate(in *mooted.Interaction, embed mooted.Embed, components []mooted.Component) {
+	if module := moduleForInteraction(in); module != "" {
+		enabled := b.moduleActive(interactionCommunityID(in), module)
+		embed = applyModuleStyle(embed, module, enabled)
+		components = guiAddModuleToggle(components, module, enabled)
+	}
 	_, err := b.api.RespondToInteraction(b.ctx(), in.ID, mooted.InteractionResponse{
 		Type:            "update",
 		Embeds:          []mooted.Embed{embed},
@@ -1147,13 +1280,7 @@ func (b *Bot) guiReactionRoleView(communityID, groupID int64, notice string) (mo
 		}
 	}
 	embed.Description = truncate(sb.String(), 4096)
-	comps := []mooted.Component{
-		guiRow(
-			guiButton("Add option", 3, fmt.Sprintf("%srradd:%d", guiPrefix, group.ID)),
-			guiButton("Delete menu", 4, fmt.Sprintf("%srrdel:%d", guiPrefix, group.ID)),
-			guiButton("Back", 2, guiPrefix+"reactionroles"),
-		),
-	}
+	var comps []mooted.Component
 	if len(opts) > 0 {
 		var selOpts []mooted.SelectOption
 		for i := range opts {
@@ -1166,6 +1293,13 @@ func (b *Bot) guiReactionRoleView(communityID, groupID int64, notice string) (mo
 		}
 		comps = append(comps, guiRow(guiSelect(fmt.Sprintf("%srrrmopt:%d", guiPrefix, group.ID), "Remove an option", selOpts)))
 	}
+	comps = append(comps,
+		guiRow(guiButton("Add option", 3, fmt.Sprintf("%srradd:%d", guiPrefix, group.ID))),
+		guiRow(
+			guiButton("Delete menu", 4, fmt.Sprintf("%srrdel:%d", guiPrefix, group.ID)),
+			guiButton("Back", 2, guiPrefix+"reactionroles"),
+		),
+	)
 	return embed, comps
 }
 
@@ -1173,70 +1307,51 @@ func (b *Bot) guiReactionRoleView(communityID, groupID int64, notice string) (mo
 // Views
 
 func (b *Bot) guiHomeView(communityID int64, notice string) (mooted.Embed, []mooted.Component) {
-	settings, err := b.db.GetSettings(communityID)
+	states, err := b.db.ListModuleStates(communityID)
 	if err != nil {
-		b.log.Warn("gui: load settings", "err", err)
-		settings = &store.GuildSettings{CommunityID: communityID}
+		b.log.Warn("gui: load module states", "err", err)
+		states = map[string]bool{}
 	}
 	embed := mooted.Embed{Title: "YAGPMB Control Panel", Color: mooted.Ptr(guiEmbedColor)}
-	desc := "Choose a section below to view or change settings."
 	if notice != "" {
-		desc = notice + "\n" + desc
+		embed.Description = notice
 	}
-	embed.Description = desc
-	embed.Fields = []mooted.EmbedField{
-		{Name: "Mod log", Value: guiChannelOrOff(settings.ModLogChannel), Inline: true},
-		{Name: "Join logs", Value: guiChannelOrOff(settings.LogJoinChannel), Inline: true},
-		{Name: "Leave logs", Value: guiChannelOrOff(settings.LogLeaveChannel), Inline: true},
-		{Name: "Name change logs", Value: guiChannelOrOff(settings.LogNamesChannel), Inline: true},
-		{Name: "Message logs", Value: guiChannelOrOff(settings.LogMessagesChannel), Inline: true},
-		{Name: "Autoroles", Value: b.guiAutoroleSummary(communityID)},
-	}
-	rules, err := b.db.ListAutomodRules(communityID)
-	if err != nil {
-		b.log.Warn("gui: list automod rules", "err", err)
-	}
-	ruleText := "none"
-	if len(rules) > 0 {
-		on := 0
-		for i := range rules {
-			if rules[i].Enabled {
-				on++
-			}
+	for _, m := range moduleDefs {
+		value := "Disabled"
+		if states[m.Key] {
+			value = "Enabled"
 		}
-		ruleText = fmt.Sprintf("%d rules, %d on", len(rules), on)
+		embed.Fields = append(embed.Fields, mooted.EmbedField{Name: m.Label, Value: value, Inline: true})
 	}
-	ccs, err := b.db.ListCustomCommands(communityID)
-	if err != nil {
-		b.log.Warn("gui: list custom commands", "err", err)
-	}
-	rrText := "none"
-	if groups, gerr := b.db.ListReactionRoleGroups(communityID); gerr != nil {
-		b.log.Warn("gui: list reaction role groups", "err", gerr)
-	} else if len(groups) == 1 {
-		rrText = "1 menu"
-	} else if len(groups) > 1 {
-		rrText = fmt.Sprintf("%d menus", len(groups))
-	}
-	embed.Fields = append(embed.Fields,
-		mooted.EmbedField{Name: "Reaction roles", Value: rrText, Inline: true},
-		mooted.EmbedField{Name: "Giveaways", Value: b.guiGiveawaySummary(communityID), Inline: true},
-		mooted.EmbedField{Name: "Automod", Value: ruleText, Inline: true},
-		mooted.EmbedField{Name: "Custom commands", Value: strconv.Itoa(len(ccs)), Inline: true},
-	)
 	embed.Footer = &mooted.EmbedFooter{Text: "Only you can see this panel."}
+	enabled := func(key string) bool { return states[key] }
 	comps := []mooted.Component{
 		guiRow(
-			guiButton("Logging", 1, guiPrefix+"logs"),
-			guiButton("Autoroles", 1, guiPrefix+"autoroles"),
-			guiButton("Reaction roles", 1, guiPrefix+"reactionroles"),
-			guiButton("Giveaways", 1, guiPrefix+"giveaways"),
-			guiButton("Automod", 1, guiPrefix+"automod"),
+			guiModuleButton("Logging", "logs", enabled("logging")),
+			guiModuleButton("Autoroles", "autoroles", enabled("autoroles")),
+			guiModuleButton("Reaction roles", "reactionroles", enabled("reactionroles")),
+			guiModuleButton("Giveaways", "giveaways", enabled("giveaways")),
+			guiModuleButton("Automod", "automod", enabled("automod")),
 		),
 		guiRow(
-			guiButton("Custom commands", 1, guiPrefix+"cc"),
-			guiButton("Refresh", 2, guiPrefix+"home"),
+			guiModuleButton("Custom commands", "cc", enabled("customcommands")),
+			guiModuleButton("Reputation", "rep", enabled("reputation")),
+			guiModuleButton("Tickets", "tickets", enabled("tickets")),
+			guiModuleButton("Verification", "verify", enabled("verification")),
+			guiModuleButton("Voice roles", "voiceroles", enabled("voiceroles")),
 		),
+		guiRow(
+			guiModuleButton("Leveling", "leveling", enabled("leveling")),
+			guiModuleButton("Server stats", "stats", enabled("serverstats")),
+			guiModuleButton("Feeds", "feeds", enabled("feeds")),
+			guiModuleButton("Trivia", "trivia", enabled("trivia")),
+			guiModuleButton("Reminders", "reminders", enabled("reminders")),
+		),
+		guiRow(
+			guiModuleButton("Moderation", "modpanel", enabled("moderation")),
+			guiModuleButton("Bulk roles", "bulkroles", enabled("bulkroles")),
+		),
+		guiRow(guiButton("Refresh", 2, guiPrefix+"home")),
 	}
 	return embed, comps
 }
@@ -1344,10 +1459,11 @@ func (b *Bot) guiAutorolesView(communityID int64, notice string) (mooted.Embed, 
 	if len(remOpts) > 0 {
 		comps = append(comps, guiRow(guiSelect(guiPrefix+"arremove", "Remove an autorole", remOpts)))
 	}
-	row := []mooted.Component{guiButton("Back", 2, guiPrefix+"home")}
+	row := []mooted.Component{}
 	if len(ids) > 0 {
 		row = append(row, guiButton("Clear all", 4, guiPrefix+"arclear"))
 	}
+	row = append(row, guiButton("Back", 2, guiPrefix+"home"))
 	comps = append(comps, guiRow(row...))
 	return embed, comps
 }
@@ -1537,10 +1653,14 @@ func (b *Bot) guiCustomCommandView(communityID, id int64, notice string) (mooted
 		toggle = guiButton("Enable", 3, fmt.Sprintf("%scctoggle:%d", guiPrefix, cc.ID))
 	}
 	comps := []mooted.Component{
-		guiRow(toggle,
+		guiRow(
+			toggle,
 			guiButton("Edit command", 1, fmt.Sprintf("%sccedit:%d", guiPrefix, cc.ID)),
+		),
+		guiRow(
 			guiButton("Delete command", 4, fmt.Sprintf("%sccdel:%d", guiPrefix, cc.ID)),
-			guiButton("Back", 2, guiPrefix+"cc")),
+			guiButton("Back", 2, guiPrefix+"cc"),
+		),
 	}
 	return embed, comps
 }
@@ -1655,6 +1775,7 @@ func automodTypeOptions(current string) []mooted.SelectOption {
 		{"words", "Bad words — a word list"},
 		{"caps", "Caps — too many capital letters"},
 		{"mentions", "Mentions — many mentions"},
+		{"regex", "Regex — a regular expression"},
 	}
 	opts := make([]mooted.SelectOption, 0, len(types))
 	for _, t := range types {
@@ -1666,6 +1787,7 @@ func automodTypeOptions(current string) []mooted.SelectOption {
 // ccTypeOptions lists all custom command match types for a radio group.
 func ccTypeOptions(current string) []mooted.SelectOption {
 	types := []struct{ value, label string }{
+		{"command", "Command — message starts with -trigger"},
 		{"startswith", "Starts with — the message begins with it"},
 		{"contains", "Contains — the message includes it"},
 		{"exact", "Exact — the whole message matches"},

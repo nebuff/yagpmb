@@ -23,6 +23,10 @@ func TestMatchCustomTrigger(t *testing.T) {
 		{"exact extra text no match", store.CustomCommand{TriggerType: "exact", TriggerText: "ping"}, "ping pong", false, ""},
 		{"regex", store.CustomCommand{TriggerType: "regex", TriggerText: `!roll \d+`}, "please !roll 42 now", true, "now"},
 		{"regex case sensitive", store.CustomCommand{TriggerType: "regex", TriggerText: `ABC`, CaseSensitive: true}, "abc", false, ""},
+		{"command", store.CustomCommand{TriggerType: "command", TriggerText: "hello"}, "-hello there", true, "there"},
+		{"command exact", store.CustomCommand{TriggerType: "command", TriggerText: "hello"}, "-hello", true, ""},
+		{"command no dash", store.CustomCommand{TriggerType: "command", TriggerText: "hello"}, "hello there", false, ""},
+		{"command needs boundary", store.CustomCommand{TriggerType: "command", TriggerText: "hello"}, "-hellothere", false, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
