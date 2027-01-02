@@ -46,7 +46,7 @@ func (b *Bot) cmdVerify(c *CmdCtx) error {
 		if err := b.db.SetVerificationConfig(cfg, nowUnix()); err != nil {
 			return err
 		}
-		b.reply(c, "✅ Verification turned off.")
+		b.reply(c, "Verification turned off.")
 		return nil
 	case "grant":
 		if len(c.Args) < 2 {
@@ -58,7 +58,7 @@ func (b *Bot) cmdVerify(c *CmdCtx) error {
 			return err
 		}
 		if cfg.RoleID == 0 {
-			b.reply(c, "❌ Verification is not set up. Open `/gui` and choose Verification to set it up.")
+			b.reply(c, "Verification is not set up. Open `/gui` and choose Verification to set it up.")
 			return nil
 		}
 		m, ok := b.requireMember(c, c.Args[1])
@@ -70,13 +70,13 @@ func (b *Bot) cmdVerify(c *CmdCtx) error {
 			return nil
 		}
 		b.cache.InvalidateMember(c.CommunityID, m.ID)
-		b.reply(c, fmt.Sprintf("✅ Gave the verified role %s to %s.", mentionRole(cfg.RoleID), mentionUser(m.ID)))
+		b.reply(c, fmt.Sprintf("Gave the verified role %s to %s.", mentionRole(cfg.RoleID), mentionUser(m.ID)))
 		return nil
 	case "help":
 		b.reply(c, "**Verification**\n`/verify setup role:<@role> [channel:<#channel>] [title:<text>] [description:<text>]` — saves settings and posts the Verify button panel\n`/verify panel` — posts the panel again\n`/verify grant user:<@user>` — gives the verified role by hand\n`/verify disable` — turns verification off")
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand. Use `setup`, `panel`, `grant`, `disable` or `help`.")
+		b.reply(c, "Unknown subcommand. Use `setup`, `panel`, `grant`, `disable` or `help`.")
 		return nil
 	}
 }
@@ -99,11 +99,11 @@ func (b *Bot) verifySetup(c *CmdCtx) error {
 	}
 	role, err := b.resolveRole(c.CommunityID, []string{roleArg})
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	if err := b.checkAssignableRole(c.CommunityID, role); err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	cfg.RoleID = role.ID
@@ -111,7 +111,7 @@ func (b *Bot) verifySetup(c *CmdCtx) error {
 	if v := get(2); v != "" && v != "-" {
 		ch, err := b.findTextChannel(c.CommunityID, v)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		channelID = ch.ID
@@ -147,7 +147,7 @@ func (b *Bot) verifySetup(c *CmdCtx) error {
 			b.log.Debug("could not delete old verification panel", "err", err)
 		}
 	}
-	b.reply(c, fmt.Sprintf("✅ Verification set up: members who press **Verify** get %s. Panel posted in %s.", mentionRole(cfg.RoleID), mentionChannel(channelID)))
+	b.reply(c, fmt.Sprintf("Verification set up: members who press **Verify** get %s. Panel posted in %s.", mentionRole(cfg.RoleID), mentionChannel(channelID)))
 	return nil
 }
 
@@ -179,7 +179,7 @@ func (b *Bot) verifyPostPanel(c *CmdCtx) error {
 		return err
 	}
 	if cfg.RoleID == 0 {
-		b.reply(c, "❌ Verification is not set up. Use `/verify setup role:<@role>` first.")
+		b.reply(c, "Verification is not set up. Use `/verify setup role:<@role>` first.")
 		return nil
 	}
 	channelID := cfg.ChannelID
@@ -198,7 +198,7 @@ func (b *Bot) verifyPostPanel(c *CmdCtx) error {
 	if err := b.db.SetVerificationConfig(cfg, nowUnix()); err != nil {
 		return err
 	}
-	b.reply(c, fmt.Sprintf("✅ Verification panel posted in %s.", mentionChannel(channelID)))
+	b.reply(c, fmt.Sprintf("Verification panel posted in %s.", mentionChannel(channelID)))
 	return nil
 }
 
@@ -218,36 +218,36 @@ func (b *Bot) handleVerifyComponent(in *mooted.Interaction) {
 		cfg, err := b.db.GetVerificationConfig(communityID)
 		if err != nil {
 			b.log.Warn("verification config load failed", "err", err)
-			b.respondInteraction(in, "❌ Verification is not available right now.")
+			b.respondInteraction(in, "Verification is not available right now.")
 			return
 		}
 		if cfg.RoleID == 0 {
-			b.respondInteraction(in, "❌ Verification is not set up.")
+			b.respondInteraction(in, "Verification is not set up.")
 			return
 		}
 		m, err := b.api.GetMember(b.ctx(), communityID, int64String(uid))
 		if err != nil {
-			b.respondInteraction(in, "❌ Could not read your member profile.")
+			b.respondInteraction(in, "Could not read your member profile.")
 			return
 		}
 		for _, id := range m.RoleIDs {
 			if id == cfg.RoleID {
-				b.respondInteraction(in, "✅ You are already verified.")
+				b.respondInteraction(in, "You are already verified.")
 				return
 			}
 		}
 		if err := b.api.AddMemberRole(b.ctx(), communityID, uid, cfg.RoleID); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
-				b.respondInteraction(in, "❌ The verified role no longer exists.")
+				b.respondInteraction(in, "The verified role no longer exists.")
 				return
 			}
 			b.log.Warn("verification role grant failed", "err", err)
-			b.respondInteraction(in, "❌ Could not give you the verified role: "+truncate(apiErrorText(err), 200))
+			b.respondInteraction(in, "Could not give you the verified role: "+truncate(apiErrorText(err), 200))
 			return
 		}
 		b.cache.InvalidateMember(communityID, uid)
-		b.respondInteraction(in, "✅ You are verified. Welcome!")
+		b.respondInteraction(in, "You are verified. Welcome!")
 	default:
-		b.respondInteraction(in, "❌ Unknown verification action. Ask staff to run `/verify setup` again.")
+		b.respondInteraction(in, "Unknown verification action. Ask staff to run `/verify setup` again.")
 	}
 }

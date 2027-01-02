@@ -43,12 +43,12 @@ func (b *Bot) registerUtility() {
 func (b *Bot) cmdPing(c *CmdCtx) error {
 	start := time.Now()
 	if _, err := b.api.GetCurrentBot(b.ctx()); err != nil {
-		b.reply(c, "🏓 Pong! Mooted API did not answer: "+truncate(apiErrorText(err), 200))
+		b.reply(c, "Pong! Mooted API did not answer: "+truncate(apiErrorText(err), 200))
 		return nil
 	}
 	latency := time.Since(start).Round(time.Millisecond)
 	uptime := formatDuration(time.Since(b.started).Round(time.Second))
-	b.reply(c, fmt.Sprintf("🏓 Pong! Mooted API: %s · Uptime: %s", latency, uptime))
+	b.reply(c, fmt.Sprintf("Pong! Mooted API: %s · Uptime: %s", latency, uptime))
 	return nil
 }
 
@@ -225,11 +225,11 @@ func (b *Bot) cmdRole(c *CmdCtx) error {
 		}
 		role, err := b.resolveRole(c.CommunityID, c.Args[2:])
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		if err := b.checkAssignableRole(c.CommunityID, role); err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		if add {
@@ -238,7 +238,7 @@ func (b *Bot) cmdRole(c *CmdCtx) error {
 				return nil
 			}
 			b.cache.InvalidateMember(c.CommunityID, m.ID)
-			b.reply(c, fmt.Sprintf("✅ Gave %s (%s) to %s.", mentionRole(role.ID), role.Name, mentionUser(m.ID)))
+			b.reply(c, fmt.Sprintf("Gave %s (%s) to %s.", mentionRole(role.ID), role.Name, mentionUser(m.ID)))
 			return nil
 		}
 		if err := b.api.RemoveMemberRole(b.ctx(), c.CommunityID, m.ID, role.ID); err != nil {
@@ -246,10 +246,10 @@ func (b *Bot) cmdRole(c *CmdCtx) error {
 			return nil
 		}
 		b.cache.InvalidateMember(c.CommunityID, m.ID)
-		b.reply(c, fmt.Sprintf("✅ Took %s (%s) from %s.", mentionRole(role.ID), role.Name, mentionUser(m.ID)))
+		b.reply(c, fmt.Sprintf("Took %s (%s) from %s.", mentionRole(role.ID), role.Name, mentionUser(m.ID)))
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand.\n\n"+roleHelp())
+		b.reply(c, "Unknown subcommand.\n\n"+roleHelp())
 		return nil
 	}
 }

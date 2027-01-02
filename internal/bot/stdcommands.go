@@ -76,7 +76,7 @@ func (b *Bot) cmd8Ball(c *CmdCtx) error {
 		return nil
 	}
 	q := strings.TrimSpace(strings.Join(c.Args, " "))
-	b.reply(c, fmt.Sprintf("🎱 **Question:** %s\n**Answer:** %s", truncate(q, 300), pickRandom(eightBallAnswers)))
+	b.reply(c, fmt.Sprintf("**Question:** %s\n**Answer:** %s", truncate(q, 300), pickRandom(eightBallAnswers)))
 	return nil
 }
 
@@ -123,7 +123,7 @@ func (b *Bot) cmdRoll(c *CmdCtx) error {
 	}
 	d, err := parseDice(spec)
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	rolls := make([]int, d.count)
@@ -136,7 +136,7 @@ func (b *Bot) cmdRoll(c *CmdCtx) error {
 	for i, r := range rolls {
 		parts[i] = strconv.Itoa(r)
 	}
-	out := fmt.Sprintf("🎲 Rolled **%dd%d**: %s", d.count, d.sides, strings.Join(parts, ", "))
+	out := fmt.Sprintf("Rolled **%dd%d**: %s", d.count, d.sides, strings.Join(parts, ", "))
 	if d.count > 1 {
 		out += fmt.Sprintf(" · **Total: %d**", total)
 	}
@@ -187,17 +187,17 @@ var wouldYouRatherList = []string{
 }
 
 func (b *Bot) cmdRoast(c *CmdCtx) error {
-	b.reply(c, "🔥 "+pickRandom(roasts))
+	b.reply(c, pickRandom(roasts))
 	return nil
 }
 
 func (b *Bot) cmdTopic(c *CmdCtx) error {
-	b.reply(c, "💬 "+pickRandom(topics))
+	b.reply(c, pickRandom(topics))
 	return nil
 }
 
 func (b *Bot) cmdWouldYouRather(c *CmdCtx) error {
-	b.reply(c, "🤔 "+pickRandom(wouldYouRatherList))
+	b.reply(c, pickRandom(wouldYouRatherList))
 	return nil
 }
 
@@ -206,13 +206,13 @@ func (b *Bot) cmdThrow(c *CmdCtx) error {
 	if len(c.Args) > 0 && c.Args[0] != "" {
 		idStr, ok := parseUserArg(c.Args[0])
 		if !ok {
-			b.reply(c, "❌ Give a member mention or ID.")
+			b.reply(c, "Give a member mention or ID.")
 			return nil
 		}
-		b.reply(c, fmt.Sprintf("🤾 Threw %s at <@%s>!", obj, idStr))
+		b.reply(c, fmt.Sprintf("Threw %s at <@%s>!", obj, idStr))
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("🤾 Threw %s at the air!", obj))
+	b.reply(c, fmt.Sprintf("Threw %s at the air!", obj))
 	return nil
 }
 
@@ -443,10 +443,10 @@ func (b *Bot) cmdCalc(c *CmdCtx) error {
 	expr := strings.Join(c.Args, " ")
 	v, err := evalCalc(expr)
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("🧮 `%s` = **%s**", truncate(expr, 300), strconv.FormatFloat(v, 'g', 12, 64)))
+	b.reply(c, fmt.Sprintf("`%s` = **%s**", truncate(expr, 300), strconv.FormatFloat(v, 'g', 12, 64)))
 	return nil
 }
 
@@ -613,23 +613,23 @@ func (b *Bot) cmdCustomEmbed(c *CmdCtx) error {
 	}
 	var m map[string]any
 	if err := json.Unmarshal([]byte(c.Args[1]), &m); err != nil {
-		b.reply(c, "❌ Invalid JSON: "+truncate(err.Error(), 300))
+		b.reply(c, "Invalid JSON: "+truncate(err.Error(), 300))
 		return nil
 	}
 	embed, err := parseEmbedMap(m)
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	if embed.Title == "" && embed.Description == "" && len(embed.Fields) == 0 && embed.Image == nil && embed.Author == nil {
-		b.reply(c, "❌ The embed needs a title, description, fields, image or author.")
+		b.reply(c, "The embed needs a title, description, fields, image or author.")
 		return nil
 	}
 	channelID := c.ChannelID
 	if len(c.Args) > 2 && c.Args[2] != "" && c.Args[2] != "-" {
 		ch, err := b.findTextChannel(c.CommunityID, c.Args[2])
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		channelID = ch.ID
@@ -638,7 +638,7 @@ func (b *Bot) cmdCustomEmbed(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Embed sent to %s.", mentionChannel(channelID)))
+	b.reply(c, fmt.Sprintf("Embed sent to %s.", mentionChannel(channelID)))
 	return nil
 }
 
@@ -650,7 +650,7 @@ func (b *Bot) cmdSimpleEmbed(c *CmdCtx) error {
 	}
 	text := strings.TrimSpace(c.Args[1])
 	if text == "" {
-		b.reply(c, "❌ Give the embed text.")
+		b.reply(c, "Give the embed text.")
 		return nil
 	}
 	get := func(i int) string {
@@ -669,14 +669,14 @@ func (b *Bot) cmdSimpleEmbed(c *CmdCtx) error {
 	}
 	color, ok := parseColorArg(colorStr)
 	if !ok {
-		b.reply(c, "❌ Colour must be a hex value like #5865f2 or a name like red, blue or green.")
+		b.reply(c, "Colour must be a hex value like #5865f2 or a name like red, blue or green.")
 		return nil
 	}
 	channelID := c.ChannelID
 	if v := get(4); v != "" && v != "-" {
 		ch, err := b.findTextChannel(c.CommunityID, v)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		channelID = ch.ID
@@ -693,7 +693,7 @@ func (b *Bot) cmdSimpleEmbed(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Embed sent to %s.", mentionChannel(channelID)))
+	b.reply(c, fmt.Sprintf("Embed sent to %s.", mentionChannel(channelID)))
 	return nil
 }
 
@@ -712,7 +712,7 @@ func (b *Bot) cmdCreateInvite(c *CmdCtx) error {
 	if v := get(1); v != "" && v != "-" {
 		ch, err := b.findTextChannel(c.CommunityID, v)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		channelID = ch.ID
@@ -721,7 +721,7 @@ func (b *Bot) cmdCreateInvite(c *CmdCtx) error {
 	if v := get(2); v != "" && v != "-" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 || n > 100 {
-			b.reply(c, "❌ max_uses must be a number from 0 to 100 (0 means unlimited).")
+			b.reply(c, "max_uses must be a number from 0 to 100 (0 means unlimited).")
 			return nil
 		}
 		maxUses = n
@@ -734,11 +734,11 @@ func (b *Bot) cmdCreateInvite(c *CmdCtx) error {
 		} else {
 			d, err := parseDuration(expiresArg)
 			if err != nil || d < time.Second {
-				b.reply(c, "❌ expires_in must be a duration like 1h, 1d, 7d, or `never`.")
+				b.reply(c, "expires_in must be a duration like 1h, 1d, 7d, or `never`.")
 				return nil
 			}
 			if d > 30*24*time.Hour {
-				b.reply(c, "❌ Invites can last at most 30 days.")
+				b.reply(c, "Invites can last at most 30 days.")
 				return nil
 			}
 			secs := int(d / time.Second)
@@ -754,7 +754,7 @@ func (b *Bot) cmdCreateInvite(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Invite created for %s: https://mooted.app/invite/%s\nUses: %d · Max uses: %s", mentionChannel(channelID), inv.Code, inv.Uses, maxUsesLabel(inv.MaxUses)))
+	b.reply(c, fmt.Sprintf("Invite created for %s: https://mooted.app/invite/%s\nUses: %d · Max uses: %s", mentionChannel(channelID), inv.Code, inv.Uses, maxUsesLabel(inv.MaxUses)))
 	return nil
 }
 
@@ -820,7 +820,7 @@ func (b *Bot) cmdRoleInfo(c *CmdCtx) error {
 	}
 	role, err := b.resolveRole(c.CommunityID, c.Args)
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	var sb strings.Builder
@@ -867,11 +867,11 @@ func (b *Bot) cmdCurrentTime(c *CmdCtx) error {
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
-		b.reply(c, "❌ Unknown timezone `"+tz+"`. Use an IANA name like `Europe/London`, `America/New_York` or `UTC`.")
+		b.reply(c, "Unknown timezone `"+tz+"`. Use an IANA name like `Europe/London`, `America/New_York` or `UTC`.")
 		return nil
 	}
 	now := time.Now().In(loc)
-	b.reply(c, fmt.Sprintf("🕒 **%s** — %s (%s)", tz, now.Format("2006-01-02 15:04:05 MST"), now.Format("Monday, 2 January 2006")))
+	b.reply(c, fmt.Sprintf("**%s** — %s (%s)", tz, now.Format("2006-01-02 15:04:05 MST"), now.Format("Monday, 2 January 2006")))
 	return nil
 }
 
@@ -892,7 +892,7 @@ func (b *Bot) cmdSetStatus(c *CmdCtx) error {
 	case "invisible":
 		status = mooted.PresenceInvisible
 	default:
-		b.reply(c, "❌ Status must be online, idle, dnd or invisible.")
+		b.reply(c, "Status must be online, idle, dnd or invisible.")
 		return nil
 	}
 	activity := ""
@@ -903,7 +903,7 @@ func (b *Bot) cmdSetStatus(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	out := fmt.Sprintf("✅ Bot status set to **%s**.", statusArg)
+	out := fmt.Sprintf("Bot status set to **%s**.", statusArg)
 	if activity != "" {
 		out += " Activity: " + activity
 	}
@@ -927,14 +927,14 @@ func (b *Bot) cmdClearDM(c *CmdCtx) error {
 	}
 	msgID, err := strconv.ParseInt(msgArg, 10, 64)
 	if err != nil || msgID < 1 {
-		b.reply(c, "❌ Message ID must be a number.")
+		b.reply(c, "Message ID must be a number.")
 		return nil
 	}
 	uid := c.Author.ID
 	if userArg != "" && userArg != "-" {
 		idStr, ok := parseUserArg(userArg)
 		if !ok {
-			b.reply(c, "❌ Give a user mention or user ID.")
+			b.reply(c, "Give a user mention or user ID.")
 			return nil
 		}
 		uid, _ = strconv.ParseInt(idStr, 10, 64)
@@ -943,7 +943,7 @@ func (b *Bot) cmdClearDM(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Deleted DM message `%d` for %s.", msgID, mentionUser(uid)))
+	b.reply(c, fmt.Sprintf("Deleted DM message `%d` for %s.", msgID, mentionUser(uid)))
 	return nil
 }
 
@@ -979,7 +979,7 @@ func (b *Bot) cmdViewPerms(c *CmdCtx) error {
 	if chArg := get(2); chArg != "" && chArg != "-" {
 		ch, err := b.findChannel(c.CommunityID, chArg)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		fmt.Fprintf(&sb, "\n**Channel:** %s\n", mentionChannel(ch.ID))
@@ -1077,10 +1077,10 @@ func (b *Bot) cmdCatFact(c *CmdCtx) error {
 		Fact string `json:"fact"`
 	}
 	if err := b.fetchJSON("https://catfact.ninja/fact", nil, &out); err != nil || out.Fact == "" {
-		b.reply(c, "❌ Could not get a cat fact right now.")
+		b.reply(c, "Could not get a cat fact right now.")
 		return nil
 	}
-	b.reply(c, "🐱 "+truncate(out.Fact, 1000))
+	b.reply(c, truncate(out.Fact, 1000))
 	return nil
 }
 
@@ -1089,10 +1089,10 @@ func (b *Bot) cmdDogFact(c *CmdCtx) error {
 		Facts []string `json:"facts"`
 	}
 	if err := b.fetchJSON("https://dog-api.kinduff.com/api/facts", nil, &out); err != nil || len(out.Facts) == 0 {
-		b.reply(c, "❌ Could not get a dog fact right now.")
+		b.reply(c, "Could not get a dog fact right now.")
 		return nil
 	}
-	b.reply(c, "🐶 "+truncate(out.Facts[0], 1000))
+	b.reply(c, truncate(out.Facts[0], 1000))
 	return nil
 }
 
@@ -1101,10 +1101,10 @@ func (b *Bot) cmdDadJoke(c *CmdCtx) error {
 		Joke string `json:"joke"`
 	}
 	if err := b.fetchJSON("https://icanhazdadjoke.com/", map[string]string{"Accept": "application/json"}, &out); err != nil || out.Joke == "" {
-		b.reply(c, "❌ Could not get a dad joke right now.")
+		b.reply(c, "Could not get a dad joke right now.")
 		return nil
 	}
-	b.reply(c, "😂 "+truncate(out.Joke, 1000))
+	b.reply(c, truncate(out.Joke, 1000))
 	return nil
 }
 
@@ -1115,10 +1115,10 @@ func (b *Bot) cmdAdvice(c *CmdCtx) error {
 		} `json:"slip"`
 	}
 	if err := b.fetchJSON("https://api.adviceslip.com/advice", nil, &out); err != nil || out.Slip.Advice == "" {
-		b.reply(c, "❌ Could not get advice right now.")
+		b.reply(c, "Could not get advice right now.")
 		return nil
 	}
-	b.reply(c, "💡 "+truncate(out.Slip.Advice, 1000))
+	b.reply(c, truncate(out.Slip.Advice, 1000))
 	return nil
 }
 
@@ -1128,10 +1128,10 @@ func (b *Bot) cmdInspire(c *CmdCtx) error {
 		A string `json:"a"`
 	}
 	if err := b.fetchJSON("https://zenquotes.io/api/random", nil, &out); err != nil || len(out) == 0 || out[0].Q == "" {
-		b.reply(c, "❌ Could not get a quote right now.")
+		b.reply(c, "Could not get a quote right now.")
 		return nil
 	}
-	text := fmt.Sprintf("✨ *%s*", truncate(out[0].Q, 900))
+	text := fmt.Sprintf("*%s*", truncate(out[0].Q, 900))
 	if out[0].A != "" {
 		text += "\n— " + truncate(out[0].A, 100)
 	}
@@ -1144,7 +1144,7 @@ func (b *Bot) cmdxkcd(c *CmdCtx) error {
 	if len(c.Args) > 0 && strings.TrimSpace(c.Args[0]) != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(c.Args[0]))
 		if err != nil || n < 1 {
-			b.reply(c, "❌ Comic number must be a positive number.")
+			b.reply(c, "Comic number must be a positive number.")
 			return nil
 		}
 		num = n
@@ -1160,7 +1160,7 @@ func (b *Bot) cmdxkcd(c *CmdCtx) error {
 		Img   string `json:"img"`
 	}
 	if err := b.fetchJSON(u, nil, &comic); err != nil || comic.Img == "" {
-		b.reply(c, "❌ Could not load that xkcd comic.")
+		b.reply(c, "Could not load that xkcd comic.")
 		return nil
 	}
 	b.replyEmbed(c, mooted.Embed{
@@ -1183,7 +1183,7 @@ func (b *Bot) cmdForex(c *CmdCtx) error {
 	from := strings.ToUpper(strings.TrimSpace(c.Args[1]))
 	to := strings.ToUpper(strings.TrimSpace(c.Args[2]))
 	if len(from) != 3 || len(to) != 3 {
-		b.reply(c, "❌ Use three-letter currency codes like USD and EUR.")
+		b.reply(c, "Use three-letter currency codes like USD and EUR.")
 		return nil
 	}
 	amount := 1.0
@@ -1193,7 +1193,7 @@ func (b *Bot) cmdForex(c *CmdCtx) error {
 		}
 	}
 	if from == to {
-		b.reply(c, fmt.Sprintf("💱 %g %s = %g %s", amount, from, amount, to))
+		b.reply(c, fmt.Sprintf("%g %s = %g %s", amount, from, amount, to))
 		return nil
 	}
 	u := "https://api.frankfurter.app/latest?from=" + url.QueryEscape(from) + "&to=" + url.QueryEscape(to)
@@ -1203,15 +1203,15 @@ func (b *Bot) cmdForex(c *CmdCtx) error {
 		Rates map[string]float64 `json:"rates"`
 	}
 	if err := b.fetchJSON(u, nil, &out); err != nil {
-		b.reply(c, "❌ Could not get exchange rates: "+truncate(err.Error(), 200))
+		b.reply(c, "Could not get exchange rates: "+truncate(err.Error(), 200))
 		return nil
 	}
 	rate, ok := out.Rates[to]
 	if !ok {
-		b.reply(c, fmt.Sprintf("❌ Could not convert %s to %s. Check the currency codes.", from, to))
+		b.reply(c, fmt.Sprintf("Could not convert %s to %s. Check the currency codes.", from, to))
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("💱 %g %s = **%.4f %s** (rate: 1 %s = %.6g %s, %s)", amount, from, amount*rate, to, from, rate, to, out.Date))
+	b.reply(c, fmt.Sprintf("%g %s = **%.4f %s** (rate: 1 %s = %.6g %s, %s)", amount, from, amount*rate, to, from, rate, to, out.Date))
 	return nil
 }
 
@@ -1243,7 +1243,7 @@ func (b *Bot) cmdWeather(c *CmdCtx) error {
 	}
 	geoURL := "https://geocoding-api.open-meteo.com/v1/search?name=" + url.QueryEscape(place) + "&count=1&language=en&format=json"
 	if err := b.fetchJSON(geoURL, nil, &geo); err != nil || len(geo.Results) == 0 {
-		b.reply(c, "❌ Could not find that place.")
+		b.reply(c, "Could not find that place.")
 		return nil
 	}
 	loc := geo.Results[0]
@@ -1264,7 +1264,7 @@ func (b *Bot) cmdWeather(c *CmdCtx) error {
 	}
 	wxURL := fmt.Sprintf("https://api.open-meteo.com/v1/forecast?latitude=%f&longitude=%f&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m", loc.Latitude, loc.Longitude)
 	if err := b.fetchJSON(wxURL, nil, &wx); err != nil {
-		b.reply(c, "❌ Could not get the weather: "+truncate(err.Error(), 200))
+		b.reply(c, "Could not get the weather: "+truncate(err.Error(), 200))
 		return nil
 	}
 	desc := weatherDescriptions[wx.Current.WeatherCode]
@@ -1286,7 +1286,7 @@ func (b *Bot) cmdWeather(c *CmdCtx) error {
 	if windUnit == "" {
 		windUnit = "km/h"
 	}
-	b.reply(c, fmt.Sprintf("🌤 **Weather in %s**\n**%s** · %s%.1f%s (feels like %.1f%s)\n**Humidity:** %.0f%% · **Wind:** %.1f %s", where, desc, "", wx.Current.Temperature, unit, wx.Current.ApparentTemperature, unit, wx.Current.Humidity, wx.Current.WindSpeed, windUnit))
+	b.reply(c, fmt.Sprintf("**Weather in %s**\n**%s** · %s%.1f%s (feels like %.1f%s)\n**Humidity:** %.0f%% · **Wind:** %.1f %s", where, desc, "", wx.Current.Temperature, unit, wx.Current.ApparentTemperature, unit, wx.Current.Humidity, wx.Current.WindSpeed, windUnit))
 	return nil
 }
 
@@ -1309,7 +1309,7 @@ func (b *Bot) cmdDefine(c *CmdCtx) error {
 	}
 	u := "https://api.dictionaryapi.dev/api/v2/entries/en/" + url.PathEscape(word)
 	if err := b.fetchJSON(u, nil, &entries); err != nil || len(entries) == 0 {
-		b.reply(c, fmt.Sprintf("❌ No definition found for `%s`.", truncate(word, 60)))
+		b.reply(c, fmt.Sprintf("No definition found for `%s`.", truncate(word, 60)))
 		return nil
 	}
 	entry := entries[0]
@@ -1357,14 +1357,14 @@ func (b *Bot) cmdTopGames(c *CmdCtx) error {
 		} `json:"response"`
 	}
 	if err := b.fetchJSON("https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/", nil, &charts); err != nil || len(charts.Response.Ranks) == 0 {
-		b.reply(c, "❌ Could not get the Steam charts right now.")
+		b.reply(c, "Could not get the Steam charts right now.")
 		return nil
 	}
 	if count > len(charts.Response.Ranks) {
 		count = len(charts.Response.Ranks)
 	}
 	var sb strings.Builder
-	sb.WriteString("🎮 **Most played games on Steam right now**\n")
+	sb.WriteString("**Most played games on Steam right now**\n")
 	for i := 0; i < count; i++ {
 		r := charts.Response.Ranks[i]
 		name := b.steamGameName(r.AppID)

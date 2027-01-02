@@ -40,6 +40,7 @@ type automodConfig struct {
 	MentionLimit     int                     `json:"mention_limit,omitempty"`     // multi rules: mentions before mention spam triggers
 	CategoryPatterns map[string][]string     `json:"category_patterns,omitempty"` // multi rules: edited regex patterns per built-in category
 	CustomCategories []automodCustomCategory `json:"custom_categories,omitempty"` // multi rules: custom categories
+	AlertDM          bool                    `json:"alert_dm,omitempty"`          // send the alert to the member by direct message
 }
 
 var (
@@ -137,7 +138,7 @@ func (b *Bot) cmdAutomod(c *CmdCtx) error {
 		b.reply(c, automodHelpText())
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand.\n\n"+automodHelpText())
+		b.reply(c, "Unknown subcommand.\n\n"+automodHelpText())
 		return nil
 	}
 }
@@ -238,14 +239,14 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 	}
 	name := strings.TrimSpace(args[0])
 	if name == "" {
-		return nil, "❌ Give the rule a name.", nil
+		return nil, "Give the rule a name.", nil
 	}
 	if len([]rune(name)) > 50 {
-		return nil, "❌ Rule name must be 50 characters or fewer.", nil
+		return nil, "Rule name must be 50 characters or fewer.", nil
 	}
 	triggerType := normalizeAutomodType(args[1])
 	if triggerType == "" {
-		return nil, "❌ Type must be one of: spam, links, invites, words, caps, mentions, regex.", nil
+		return nil, "Type must be one of: spam, links, invites, words, caps, mentions, regex.", nil
 	}
 
 	rule := &store.AutomodRule{
@@ -266,7 +267,7 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 	for _, kv := range args[2:] {
 		key, val, ok := strings.Cut(kv, "=")
 		if !ok {
-			return nil, fmt.Sprintf("❌ Option %q must be key=value (for example `threshold=2`).", kv), nil
+			return nil, fmt.Sprintf("Option %q must be key=value (for example `threshold=2`).", kv), nil
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		val = strings.TrimSpace(val)
@@ -278,7 +279,7 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 			return n, true
 		}
 		intMsg := func(min, max int) string {
-			return fmt.Sprintf("❌ `%s` must be a number from %d to %d.", key, min, max)
+			return fmt.Sprintf("`%s` must be a number from %d to %d.", key, min, max)
 		}
 		switch key {
 		case "count":
@@ -308,10 +309,10 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 		case "words":
 			cfg.Words = splitList(val)
 			if len(cfg.Words) == 0 {
-				return nil, "❌ `words` needs at least one word (words=foo,bar).", nil
+				return nil, "`words` needs at least one word (words=foo,bar).", nil
 			}
 			if len(cfg.Words) > 1000 {
-				return nil, "❌ Too many words (maximum 1000).", nil
+				return nil, "Too many words (maximum 1000).", nil
 			}
 		case "domains":
 			raw := splitList(val)
@@ -323,12 +324,12 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 		case "pattern", "regex":
 			cfg.Pattern = val
 			if cfg.Pattern == "" {
-				return nil, "❌ `pattern` needs a regular expression.", nil
+				return nil, "`pattern` needs a regular expression.", nil
 			}
 		case "case_sensitive":
 			cs, ok := parseBoolOption(val)
 			if !ok {
-				return nil, "❌ `case_sensitive` must be on or off.", nil
+				return nil, "`case_sensitive` must be on or off.", nil
 			}
 			cfg.CaseSensitive = cs
 		case "threshold":
@@ -340,33 +341,33 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 		case "window":
 			d, err := parseDuration(val)
 			if err != nil || d < time.Second {
-				return nil, "❌ `window` must be a duration of at least 1s (for example 10m, 1h, 7d).", nil
+				return nil, "`window` must be a duration of at least 1s (for example 10m, 1h, 7d).", nil
 			}
 			if d > 365*24*time.Hour {
-				return nil, "❌ `window` cannot be longer than 365 days.", nil
+				return nil, "`window` cannot be longer than 365 days.", nil
 			}
 			rule.WindowSeconds = int(d / time.Second)
 		case "action":
 			act := strings.ToLower(val)
 			if act != "warn" && act != "mute" && act != "kick" && act != "ban" {
-				return nil, "❌ `action` must be warn, mute, kick or ban.", nil
+				return nil, "`action` must be warn, mute, kick or ban.", nil
 			}
 			rule.Action = act
 		case "duration":
 			d, err := parseDuration(val)
 			if err != nil {
-				return nil, "❌ `duration` must be a duration (for example 10m, 1h, 7d; 0 for a permanent ban).", nil
+				return nil, "`duration` must be a duration (for example 10m, 1h, 7d; 0 for a permanent ban).", nil
 			}
 			rule.DurationSeconds = int(d / time.Second)
 			durationSet = true
 		case "delete":
 			del, ok := parseBoolOption(val)
 			if !ok {
-				return nil, "❌ `delete` must be on or off.", nil
+				return nil, "`delete` must be on or off.", nil
 			}
 			rule.DeleteMessage = del
 		default:
-			return nil, "❌ Unknown option `" + key + "`. Options: count, seconds, percent, minlen, words, domains, pattern, case_sensitive, threshold, window, action, duration, delete.", nil
+			return nil, "Unknown option `" + key + "`. Options: count, seconds, percent, minlen, words, domains, pattern, case_sensitive, threshold, window, action, duration, delete.", nil
 		}
 	}
 
@@ -377,17 +378,17 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 			cfg.Count = 4
 		}
 		if cfg.Count < 2 || cfg.Count > 50 {
-			return nil, "❌ `count` for spam must be between 2 and 50 identical messages.", nil
+			return nil, "`count` for spam must be between 2 and 50 identical messages.", nil
 		}
 		if cfg.Seconds == 0 {
 			cfg.Seconds = 30
 		}
 		if cfg.Seconds < 1 || cfg.Seconds > 3600 {
-			return nil, "❌ `seconds` for spam must be between 1 and 3600.", nil
+			return nil, "`seconds` for spam must be between 1 and 3600.", nil
 		}
 	case "words":
 		if len(cfg.Words) == 0 {
-			return nil, "❌ The words type needs a list: `words=badword1,badword2`.", nil
+			return nil, "The words type needs a list: `words=badword1,badword2`.", nil
 		}
 	case "caps":
 		if cfg.Percent == 0 {
@@ -401,21 +402,21 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 			cfg.Count = 5
 		}
 		if cfg.Count < 1 || cfg.Count > 100 {
-			return nil, "❌ `count` for mentions must be between 1 and 100.", nil
+			return nil, "`count` for mentions must be between 1 and 100.", nil
 		}
 	case "regex":
 		if strings.TrimSpace(cfg.Pattern) == "" {
-			return nil, "❌ The regex type needs a pattern: `pattern=^spam.*`.", nil
+			return nil, "The regex type needs a pattern: `pattern=^spam.*`.", nil
 		}
 		if len(cfg.Pattern) > 500 {
-			return nil, "❌ The regex pattern must be 500 characters or fewer.", nil
+			return nil, "The regex pattern must be 500 characters or fewer.", nil
 		}
 		expr := "(?m)" + cfg.Pattern
 		if !cfg.CaseSensitive {
 			expr = "(?mi)" + cfg.Pattern
 		}
 		if _, err := regexp.Compile(expr); err != nil {
-			return nil, "❌ Invalid regex pattern: " + err.Error(), nil
+			return nil, "Invalid regex pattern: " + err.Error(), nil
 		}
 	}
 
@@ -428,7 +429,7 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 	case "mute":
 		if rule.DurationSeconds == 0 {
 			if durationSet {
-				return nil, "❌ `duration` for a mute must be at least 1m.", nil
+				return nil, "`duration` for a mute must be at least 1m.", nil
 			}
 			rule.DurationSeconds = 600
 		}
@@ -436,7 +437,7 @@ func buildAutomodRule(communityID int64, args []string) (*store.AutomodRule, str
 			rule.DurationSeconds = 60
 		}
 		if rule.DurationSeconds > 28*86400 {
-			return nil, "❌ A mute cannot be longer than 28 days. Use a ban for longer punishments.", nil
+			return nil, "A mute cannot be longer than 28 days. Use a ban for longer punishments.", nil
 		}
 	case "ban":
 		if !durationSet {

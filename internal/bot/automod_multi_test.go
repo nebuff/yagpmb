@@ -9,6 +9,36 @@ import (
 	"yagpmb/internal/store"
 )
 
+func TestAutomodAlertByDM(t *testing.T) {
+	e := newTestEnv(t)
+	rule := &store.AutomodRule{
+		CommunityID: 1, Name: "dm alert", Enabled: true, TriggerType: "multi",
+		Config:    `{"categories":["insults"],"alert_dm":true}`,
+		Threshold: 1, WindowSeconds: 600, Action: "none", DeleteMessage: true, CreatedAt: nowUnix(),
+	}
+	if err := e.db.CreateAutomodRule(rule); err != nil {
+		t.Fatalf("rule not saved: %v", err)
+	}
+	e.f.resetCalls()
+	e.sendMessage(10, 2, "sam", "you are an idiot")
+	if posts := e.f.callsMatching("POST", "/channels/"); len(posts) != 0 {
+		t.Fatalf("DM alert also posted in a channel: %+v", posts)
+	}
+	dms := e.f.callsMatching("POST", "/users/2/messages")
+	if len(dms) != 1 {
+		t.Fatalf("alert DM calls = %d, want 1", len(dms))
+	}
+	text := embedText(dms[0])
+	for _, want := range []string{"AutoMod alert", "dm alert", "insult: idiot", "<#10>"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("alert DM missing %q:\n%s", want, text)
+		}
+	}
+	if summary := automodMultiEffectSummary(rule); !strings.Contains(summary, "alert by direct message") {
+		t.Fatalf("effect summary = %q", summary)
+	}
+}
+
 func TestAutomodMultiRuleEngine(t *testing.T) {
 	e := newTestEnv(t)
 	rule := &store.AutomodRule{

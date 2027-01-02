@@ -85,7 +85,7 @@ func (b *Bot) cmdCustomCommands(c *CmdCtx) error {
 		}
 		id, err := strconv.ParseInt(c.Args[1], 10, 64)
 		if err != nil {
-			b.reply(c, "❌ Custom command ID must be a number.")
+			b.reply(c, "Custom command ID must be a number.")
 			return nil
 		}
 		deleted, err := b.db.DeleteCustomCommand(c.CommunityID, id)
@@ -99,7 +99,7 @@ func (b *Bot) cmdCustomCommands(c *CmdCtx) error {
 		b.reply(c, fmt.Sprintf("Removed custom command `#%d`.", id))
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand.\n\n"+customCommandHelp())
+		b.reply(c, "Unknown subcommand.\n\n"+customCommandHelp())
 		return nil
 	}
 }
@@ -131,13 +131,13 @@ func (b *Bot) addCustomCommand(c *CmdCtx) error {
 	case "command", "cmd":
 		triggerType = "command"
 	default:
-		b.reply(c, "❌ Trigger type must be command, startswith, contains, exact or regex.")
+		b.reply(c, "Trigger type must be command, startswith, contains, exact or regex.")
 		return nil
 	}
 
 	before, after, ok := strings.Cut(afterType, "|")
 	if !ok {
-		b.reply(c, "❌ Put a `|` between the trigger and the response, for example:\n`/cc add type:startswith trigger:hello response:Hi {{.User.Mention}}!`")
+		b.reply(c, "Put a `|` between the trigger and the response, for example:\n`/cc add type:startswith trigger:hello response:Hi {{.User.Mention}}!`")
 		return nil
 	}
 	cc, errMsg, err := b.createCustomCommand(c.CommunityID, triggerType, strings.TrimSpace(before), strings.TrimSpace(after), caseSensitive)
@@ -145,7 +145,7 @@ func (b *Bot) addCustomCommand(c *CmdCtx) error {
 		return err
 	}
 	if errMsg != "" {
-		b.reply(c, "❌ "+errMsg)
+		b.reply(c, errMsg)
 		return nil
 	}
 	kind := "case-insensitive"
@@ -452,7 +452,7 @@ func (b *Bot) runCustomCommands(msg *mooted.Message) {
 		if err != nil {
 			b.log.Warn("custom command template failed", "community_id", msg.CommunityID, "custom_command_id", cc.ID, "err", err)
 			if _, sendErr := b.send(msg.ChannelID, mooted.MessageOptions{
-				Content: fmt.Sprintf("⚠ Custom command #%d failed: %s", cc.ID, truncate(err.Error(), 300)),
+				Content: fmt.Sprintf("Custom command #%d failed: %s", cc.ID, truncate(err.Error(), 300)),
 			}); sendErr != nil {
 				b.log.Debug("could not report custom command error", "err", sendErr)
 			}

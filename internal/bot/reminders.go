@@ -32,16 +32,16 @@ func (b *Bot) cmdRemindMe(c *CmdCtx) error {
 	}
 	d, err := parseDuration(c.Args[0])
 	if err != nil || d < time.Second {
-		b.reply(c, "❌ Give a valid duration like 10m, 1h, 2d or 1w.")
+		b.reply(c, "Give a valid duration like 10m, 1h, 2d or 1w.")
 		return nil
 	}
 	if d > 365*24*time.Hour {
-		b.reply(c, "❌ The reminder cannot be more than 1 year away.")
+		b.reply(c, "The reminder cannot be more than 1 year away.")
 		return nil
 	}
 	text := strings.TrimSpace(strings.Join(c.Args[1:], " "))
 	if text == "" {
-		b.reply(c, "❌ Give the reminder text.")
+		b.reply(c, "Give the reminder text.")
 		return nil
 	}
 	now := time.Now()
@@ -56,7 +56,7 @@ func (b *Bot) cmdRemindMe(c *CmdCtx) error {
 	if err := b.db.AddReminder(r); err != nil {
 		return err
 	}
-	b.reply(c, fmt.Sprintf("⏰ Reminder `#%d` set for %s (%s from now): %s", r.ID, formatUnixTime(r.RemindAt), formatDuration(d), truncate(text, 300)))
+	b.reply(c, fmt.Sprintf("Reminder `#%d` set for %s (%s from now): %s", r.ID, formatUnixTime(r.RemindAt), formatDuration(d), truncate(text, 300)))
 	return nil
 }
 
@@ -89,7 +89,7 @@ func (b *Bot) cmdReminders(c *CmdCtx) error {
 		}
 		id, err := strconv.ParseInt(c.Args[1], 10, 64)
 		if err != nil || id < 1 {
-			b.reply(c, "❌ Reminder ID must be a number.")
+			b.reply(c, "Reminder ID must be a number.")
 			return nil
 		}
 		r, err := b.db.GetReminder(c.CommunityID, id)
@@ -98,7 +98,7 @@ func (b *Bot) cmdReminders(c *CmdCtx) error {
 			return nil
 		}
 		if r.UserID != c.Author.ID {
-			b.reply(c, "❌ You can only delete your own reminders.")
+			b.reply(c, "You can only delete your own reminders.")
 			return nil
 		}
 		removed, err := b.db.DeleteReminder(c.CommunityID, id)
@@ -109,10 +109,10 @@ func (b *Bot) cmdReminders(c *CmdCtx) error {
 			b.reply(c, fmt.Sprintf("Could not find reminder `#%d`.", id))
 			return nil
 		}
-		b.reply(c, fmt.Sprintf("🗑 Deleted reminder `#%d`.", id))
+		b.reply(c, fmt.Sprintf("Deleted reminder `#%d`.", id))
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand. Use `list` or `delete`.")
+		b.reply(c, "Unknown subcommand. Use `list` or `delete`.")
 		return nil
 	}
 }
@@ -147,7 +147,7 @@ func (b *Bot) processDueReminders() {
 			continue
 		}
 		_, err := b.send(r.ChannelID, mooted.MessageOptions{
-			Content: fmt.Sprintf("⏰ %s reminder: %s", mentionUser(r.UserID), r.Message),
+			Content: fmt.Sprintf("%s reminder: %s", mentionUser(r.UserID), r.Message),
 			AllowedMentions: &mooted.AllowedMentions{
 				Parse: []string{},
 				Users: []int64{r.UserID},

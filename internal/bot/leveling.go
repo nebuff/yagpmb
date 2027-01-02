@@ -102,7 +102,7 @@ func (b *Bot) trackLevelingMessage(msg *mooted.Message, now time.Time) {
 	}
 	embed := mooted.Embed{
 		Title:       "Level up!",
-		Description: fmt.Sprintf("🎉 %s reached **level %d**!", mentionUser(msg.Author.ID), newLevel),
+		Description: fmt.Sprintf("%s reached **level %d**!", mentionUser(msg.Author.ID), newLevel),
 		Color:       mooted.Ptr(guiModuleEnabledColor),
 		Footer:      &mooted.EmbedFooter{Text: fmt.Sprintf("%d XP", row.XP)},
 	}
@@ -202,7 +202,7 @@ func (b *Bot) cmdLevel(c *CmdCtx) error {
 		b.reply(c, truncate(sb.String(), 4000))
 		return nil
 	default:
-		b.reply(c, "❌ Unknown level subcommand.\n\n"+levelingHelp())
+		b.reply(c, "Unknown level subcommand.\n\n"+levelingHelp())
 		return nil
 	}
 }
@@ -225,7 +225,7 @@ func (b *Bot) guiHandleLevelEditForm(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	cfg, err := b.db.GetLevelConfig(communityID)
 	if err != nil {
-		embed, comps := b.guiLevelingView(communityID, "❌ Could not load leveling settings.")
+		embed, comps := b.guiLevelingView(communityID, "Could not load leveling settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -254,7 +254,7 @@ func (b *Bot) guiHandleLevelModal(in *mooted.Interaction) {
 	cfg, err := b.db.GetLevelConfig(communityID)
 	if err != nil {
 		b.log.Warn("gui: load leveling config", "err", err)
-		embed, comps := b.guiLevelingView(communityID, "❌ Could not load leveling settings.")
+		embed, comps := b.guiLevelingView(communityID, "Could not load leveling settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -270,7 +270,7 @@ func (b *Bot) guiHandleLevelModal(in *mooted.Interaction) {
 	if v := strings.TrimSpace(interactionFieldString(in, "cooldown")); v != "" {
 		d, derr := parseDuration(v)
 		if derr != nil || d < 0 || d > 365*24*time.Hour {
-			notice = "❌ Cooldown must be a duration like 30s, 1m or 0s."
+			notice = "Cooldown must be a duration like 30s, 1m or 0s."
 		} else {
 			cfg.CooldownSecs = int(d / time.Second)
 		}
@@ -278,7 +278,7 @@ func (b *Bot) guiHandleLevelModal(in *mooted.Interaction) {
 	if notice == "" {
 		if v := strings.TrimSpace(interactionFieldString(in, "min_xp")); v != "" {
 			if n, aerr := strconv.Atoi(v); aerr != nil || n < 1 || n > 1000 {
-				notice = "❌ Min XP must be a number from 1 to 1000."
+				notice = "Min XP must be a number from 1 to 1000."
 			} else {
 				cfg.MinXP = n
 			}
@@ -287,21 +287,21 @@ func (b *Bot) guiHandleLevelModal(in *mooted.Interaction) {
 	if notice == "" {
 		if v := strings.TrimSpace(interactionFieldString(in, "max_xp")); v != "" {
 			if n, aerr := strconv.Atoi(v); aerr != nil || n < 1 || n > 1000 {
-				notice = "❌ Max XP must be a number from 1 to 1000."
+				notice = "Max XP must be a number from 1 to 1000."
 			} else {
 				cfg.MaxXP = n
 			}
 		}
 	}
 	if notice == "" && cfg.MaxXP < cfg.MinXP {
-		notice = "❌ Max XP must be at least Min XP."
+		notice = "Max XP must be at least Min XP."
 	}
 	if notice == "" {
 		if err := b.db.SetLevelConfig(cfg, nowUnix()); err != nil {
 			b.log.Warn("gui: save leveling config", "err", err)
-			notice = "❌ Could not save leveling settings."
+			notice = "Could not save leveling settings."
 		} else {
-			notice = "✅ Leveling settings saved."
+			notice = "Leveling settings saved."
 		}
 	}
 	embed, comps := b.guiLevelingView(communityID, notice)
@@ -313,10 +313,10 @@ func (b *Bot) guiHandleLevelReset(in *mooted.Interaction) {
 		return
 	}
 	communityID := interactionCommunityID(in)
-	notice := "✅ Leveling leaderboard reset."
+	notice := "Leveling leaderboard reset."
 	if err := b.db.ResetLevels(communityID); err != nil {
 		b.log.Warn("gui: reset levels", "err", err)
-		notice = "❌ Could not reset the leveling leaderboard."
+		notice = "Could not reset the leveling leaderboard."
 	}
 	embed, comps := b.guiLevelingView(communityID, notice)
 	b.guiUpdate(in, embed, comps)

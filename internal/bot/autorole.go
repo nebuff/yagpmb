@@ -107,7 +107,7 @@ func (b *Bot) cmdAutorole(c *CmdCtx) error {
 		}
 		role, err := b.resolveRole(c.CommunityID, c.Args[1:])
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		removed, err := b.db.RemoveAutorole(c.CommunityID, role.ID)
@@ -175,7 +175,7 @@ func (b *Bot) listAutoroles(c *CmdCtx) error {
 func (b *Bot) addAutorole(c *CmdCtx, args []string) error {
 	role, err := b.resolveRole(c.CommunityID, args)
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	return b.addAutoroleResolved(c, role)
@@ -183,7 +183,7 @@ func (b *Bot) addAutorole(c *CmdCtx, args []string) error {
 
 func (b *Bot) addAutoroleResolved(c *CmdCtx, role *mooted.Role) error {
 	if err := b.checkAutoroleAllowed(c.CommunityID, role); err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	added, err := b.db.AddAutorole(c.CommunityID, role.ID, nowUnix())

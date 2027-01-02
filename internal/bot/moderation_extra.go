@@ -104,7 +104,7 @@ func (b *Bot) cmdClearWarnings(c *CmdCtx) error {
 		reason = fmt.Sprintf("Cleared %d warnings", n)
 	}
 	b.logModAction(c.CommunityID, "clearwarns", m.ID, memberDisplayName(m), c.Author.ID, authorName(c.Author), reason, 0)
-	b.reply(c, fmt.Sprintf("👌 Cleared %d warning(s) from %s.", n, mentionUser(m.ID)))
+	b.reply(c, fmt.Sprintf("Cleared %d warning(s) from %s.", n, mentionUser(m.ID)))
 	return nil
 }
 
@@ -115,12 +115,12 @@ func (b *Bot) cmdEditWarn(c *CmdCtx) error {
 	}
 	id, err := strconv.ParseInt(c.Args[0], 10, 64)
 	if err != nil || id < 1 {
-		b.reply(c, "❌ Warning ID must be a number.")
+		b.reply(c, "Warning ID must be a number.")
 		return nil
 	}
 	reason := strings.TrimSpace(strings.Join(c.Args[1:], " "))
 	if reason == "" {
-		b.reply(c, "❌ Give the new warning reason.")
+		b.reply(c, "Give the new warning reason.")
 		return nil
 	}
 	updated, err := b.db.UpdateWarning(c.CommunityID, id, reason)
@@ -131,7 +131,7 @@ func (b *Bot) cmdEditWarn(c *CmdCtx) error {
 		b.reply(c, fmt.Sprintf("Could not find warning with ID `%d`.", id))
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Warning `#%d` reason changed to: %s", id, truncate(reason, 500)))
+	b.reply(c, fmt.Sprintf("Warning `#%d` reason changed to: %s", id, truncate(reason, 500)))
 	return nil
 }
 
@@ -154,7 +154,7 @@ func (b *Bot) cmdTopWarnings(c *CmdCtx) error {
 		return nil
 	}
 	var sb strings.Builder
-	sb.WriteString("⚠ **Members with the most warnings**\n")
+	sb.WriteString("**Members with the most warnings**\n")
 	for i, row := range rows {
 		fmt.Fprintf(&sb, "`#%d` %s — %d warning(s)\n", i+1, mentionUser(row.UserID), row.Count)
 	}
@@ -169,12 +169,12 @@ func (b *Bot) cmdReason(c *CmdCtx) error {
 	}
 	id, err := strconv.ParseInt(c.Args[0], 10, 64)
 	if err != nil || id < 1 {
-		b.reply(c, "❌ Case ID must be a number.")
+		b.reply(c, "Case ID must be a number.")
 		return nil
 	}
 	reason := strings.TrimSpace(strings.Join(c.Args[1:], " "))
 	if reason == "" {
-		b.reply(c, "❌ Give the new reason.")
+		b.reply(c, "Give the new reason.")
 		return nil
 	}
 	entry, err := b.db.UpdateModLogReason(c.CommunityID, id, reason)
@@ -185,7 +185,7 @@ func (b *Bot) cmdReason(c *CmdCtx) error {
 		}
 		return err
 	}
-	b.reply(c, fmt.Sprintf("✅ Case `#%d` (%s %s) reason changed to: %s", entry.ID, entry.Action, mentionUser(entry.UserID), truncate(reason, 500)))
+	b.reply(c, fmt.Sprintf("Case `#%d` (%s %s) reason changed to: %s", entry.ID, entry.Action, mentionUser(entry.UserID), truncate(reason, 500)))
 	return nil
 }
 
@@ -196,7 +196,7 @@ func (b *Bot) cmdReport(c *CmdCtx) error {
 	}
 	msgID, err := strconv.ParseInt(c.Args[0], 10, 64)
 	if err != nil || msgID < 1 {
-		b.reply(c, "❌ Message ID must be a number.")
+		b.reply(c, "Message ID must be a number.")
 		return nil
 	}
 	reason := strings.TrimSpace(strings.Join(c.Args[1:], " "))
@@ -218,7 +218,7 @@ func (b *Bot) cmdReport(c *CmdCtx) error {
 	}
 	reportReason := fmt.Sprintf("Reported by %s: %s | Message: %s", authorName(c.Author), truncate(reason, 300), truncate(msg.Content, 500))
 	b.logModAction(c.CommunityID, "report", author.ID, targetName, c.Author.ID, authorName(c.Author), reportReason, 0)
-	b.reply(c, fmt.Sprintf("✅ Reported message `%d` to the moderators.", msgID))
+	b.reply(c, fmt.Sprintf("Reported message `%d` to the moderators.", msgID))
 	return nil
 }
 
@@ -374,7 +374,7 @@ func (b *Bot) cmdUndelete(c *CmdCtx) error {
 	if channelArg != "" && channelArg != "-" {
 		ch, err := b.findTextChannel(c.CommunityID, channelArg)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		channelID = ch.ID
@@ -412,7 +412,7 @@ func (b *Bot) cmdUndelete(c *CmdCtx) error {
 			_ = b.db.DeleteDeletedMessage(c.CommunityID, m.ID)
 			reposted++
 		}
-		b.reply(c, fmt.Sprintf("✅ Reposted %d deleted message(s).", reposted))
+		b.reply(c, fmt.Sprintf("Reposted %d deleted message(s).", reposted))
 		return nil
 	}
 	var sb strings.Builder

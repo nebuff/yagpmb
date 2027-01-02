@@ -130,7 +130,7 @@ func (b *Bot) handleBanEvent(add bool, ev mooted.Event) {
 	}
 	embed := mooted.Embed{
 		Title:       title,
-		Description: fmt.Sprintf("🔨 %s %s.", mentionUser(data.UserID), text),
+		Description: fmt.Sprintf("%s %s.", mentionUser(data.UserID), text),
 		Color:       mooted.Ptr(color),
 		Footer:      &mooted.EmbedFooter{Text: "User ID: " + int64String(data.UserID)},
 	}

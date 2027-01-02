@@ -125,7 +125,7 @@ func (b *Bot) guiAutomodOpen(in *mooted.Interaction, idStr, notice string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -140,7 +140,7 @@ func (b *Bot) guiAutomodContent(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -155,7 +155,7 @@ func (b *Bot) guiAutomodResponse(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -170,7 +170,7 @@ func (b *Bot) guiAutomodExempt(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -185,18 +185,18 @@ func (b *Bot) guiAutomodToggle(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	next := !rule.Enabled
-	notice := "✅ Rule enabled."
+	notice := "Rule enabled."
 	if !next {
-		notice = "✅ Rule disabled."
+		notice = "Rule disabled."
 	}
 	if _, err := b.db.SetAutomodRuleEnabled(communityID, rule.Name, next); err != nil {
 		b.log.Warn("gui: toggle automod rule", "err", err)
-		notice = "❌ Could not change the rule."
+		notice = "Could not change the rule."
 	} else {
 		rule.Enabled = next
 	}
@@ -211,7 +211,7 @@ func (b *Bot) guiAutomodDelete(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -220,11 +220,11 @@ func (b *Bot) guiAutomodDelete(in *mooted.Interaction, idStr string) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: delete automod rule", "err", err)
-		notice = "❌ Could not delete the rule."
+		notice = "Could not delete the rule."
 	case removed:
-		notice = fmt.Sprintf("✅ Deleted rule `%s`.", rule.Name)
+		notice = fmt.Sprintf("Deleted rule `%s`.", rule.Name)
 	default:
-		notice = "❌ That rule no longer exists."
+		notice = "That rule no longer exists."
 	}
 	embed, comps := b.guiAutomodNewListView(communityID, notice)
 	b.guiUpdate(in, embed, comps)
@@ -242,7 +242,7 @@ func (b *Bot) guiAutomodCategoryToggle(in *mooted.Interaction, arg string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -263,16 +263,16 @@ func (b *Bot) guiAutomodCategoryToggle(in *mooted.Interaction, arg string) {
 	} else {
 		cfg.Categories = append(cfg.Categories, key)
 	}
-	notice := "✅ Category turned on."
+	notice := "Category turned on."
 	if !automodHasCategory(cfg.Categories, key) {
-		notice = "✅ Category turned off."
+		notice = "Category turned off."
 	}
 	if err := b.automodSetConfig(rule, cfg); err != nil {
 		b.log.Warn("gui: save automod category", "err", err)
-		notice = "❌ Could not save the rule."
+		notice = "Could not save the rule."
 	} else if err := b.automodSaveRule(rule); err != nil {
 		b.log.Warn("gui: save automod category", "err", err)
-		notice = "❌ Could not save the rule."
+		notice = "Could not save the rule."
 	}
 	embed, comps := b.guiAutomodContentView(rule, notice)
 	b.guiUpdate(in, embed, comps)
@@ -300,13 +300,13 @@ func (b *Bot) guiAutomodCategoryOpen(in *mooted.Interaction, idStr, key, notice 
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	cfg := parseAutomodConfig(rule.Config)
 	if !automodCategoryExists(cfg, key) {
-		embed, comps := b.guiAutomodContentView(rule, "❌ That category no longer exists.")
+		embed, comps := b.guiAutomodContentView(rule, "That category no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -320,7 +320,7 @@ func (b *Bot) guiAutomodCategoryAddForm(in *mooted.Interaction, idStr string) {
 	}
 	communityID := interactionCommunityID(in)
 	if _, err := b.automodRuleByID(communityID, idStr); err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -337,7 +337,7 @@ func (b *Bot) guiAutomodCategoryAddModal(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -345,11 +345,11 @@ func (b *Bot) guiAutomodCategoryAddModal(in *mooted.Interaction, idStr string) {
 	patterns := automodLines(interactionFieldString(in, "patterns"))
 	notice := ""
 	if name == "" || len([]rune(name)) > 50 {
-		notice = "❌ Category name must be 1 to 50 characters."
+		notice = "Category name must be 1 to 50 characters."
 	} else if msg := automodValidateCategoryPatterns(patterns); msg != "" {
-		notice = "❌ " + msg
+		notice = msg
 	} else if len(patterns) == 0 {
-		notice = "❌ Add at least one regex pattern."
+		notice = "Add at least one regex pattern."
 	}
 	if notice != "" {
 		embed, comps := b.guiAutomodContentView(rule, notice)
@@ -360,9 +360,9 @@ func (b *Bot) guiAutomodCategoryAddModal(in *mooted.Interaction, idStr string) {
 	cfg := parseAutomodConfig(rule.Config)
 	switch {
 	case len(cfg.CustomCategories) >= 20:
-		notice = "❌ You can add at most 20 custom categories."
+		notice = "You can add at most 20 custom categories."
 	case automodCategoryNameExists(cfg, name, ""):
-		notice = fmt.Sprintf("❌ A category named `%s` already exists.", name)
+		notice = fmt.Sprintf("A category named `%s` already exists.", name)
 	}
 	if notice != "" {
 		embed, comps := b.guiAutomodContentView(rule, notice)
@@ -374,12 +374,12 @@ func (b *Bot) guiAutomodCategoryAddModal(in *mooted.Interaction, idStr string) {
 	cfg.Categories = append(cfg.Categories, key)
 	if err := b.automodSetConfig(rule, cfg); err != nil {
 		b.log.Warn("gui: save automod custom category", "err", err)
-		notice = "❌ Could not save the category."
+		notice = "Could not save the category."
 	} else if err := b.automodSaveRule(rule); err != nil {
 		b.log.Warn("gui: save automod custom category", "err", err)
-		notice = "❌ Could not save the category."
+		notice = "Could not save the category."
 	} else {
-		notice = fmt.Sprintf("✅ Category `%s` created and turned on.", name)
+		notice = fmt.Sprintf("Category `%s` created and turned on.", name)
 	}
 	embed, comps := b.guiAutomodCategoryView(rule, key, notice)
 	b.guiUpdate(in, embed, comps)
@@ -397,13 +397,13 @@ func (b *Bot) guiAutomodCategoryEditForm(in *mooted.Interaction, arg string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	cfg := parseAutomodConfig(rule.Config)
 	if !automodCategoryExists(cfg, key) {
-		embed, comps := b.guiAutomodContentView(rule, "❌ That category no longer exists.")
+		embed, comps := b.guiAutomodContentView(rule, "That category no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -434,7 +434,7 @@ func (b *Bot) guiAutomodCategoryModal(in *mooted.Interaction, arg string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -442,7 +442,7 @@ func (b *Bot) guiAutomodCategoryModal(in *mooted.Interaction, arg string) {
 	cfg := parseAutomodConfig(rule.Config)
 	idx := automodCustomCategoryIndex(cfg, key)
 	if !automodCategoryExists(cfg, key) {
-		embed, comps := b.guiAutomodContentView(rule, "❌ That category no longer exists.")
+		embed, comps := b.guiAutomodContentView(rule, "That category no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -453,16 +453,16 @@ func (b *Bot) guiAutomodCategoryModal(in *mooted.Interaction, arg string) {
 		name := strings.TrimSpace(interactionFieldString(in, "name"))
 		switch {
 		case name == "" || len([]rune(name)) > 50:
-			notice = "❌ Category name must be 1 to 50 characters."
+			notice = "Category name must be 1 to 50 characters."
 		case automodCategoryNameExists(cfg, name, key):
-			notice = fmt.Sprintf("❌ A category named `%s` already exists.", name)
+			notice = fmt.Sprintf("A category named `%s` already exists.", name)
 		default:
 			label = name
 		}
 	}
 	if notice == "" {
 		if msg := automodValidateCategoryPatterns(patterns); msg != "" {
-			notice = "❌ " + msg
+			notice = msg
 		}
 	}
 	if notice == "" {
@@ -477,12 +477,12 @@ func (b *Bot) guiAutomodCategoryModal(in *mooted.Interaction, arg string) {
 		}
 		if err := b.automodSetConfig(rule, cfg); err != nil {
 			b.log.Warn("gui: save automod category patterns", "err", err)
-			notice = "❌ Could not save the category."
+			notice = "Could not save the category."
 		} else if err := b.automodSaveRule(rule); err != nil {
 			b.log.Warn("gui: save automod category patterns", "err", err)
-			notice = "❌ Could not save the category."
+			notice = "Could not save the category."
 		} else {
-			notice = "✅ Category saved."
+			notice = "Category saved."
 		}
 	}
 	embed, comps := b.guiAutomodCategoryView(rule, key, notice)
@@ -501,7 +501,7 @@ func (b *Bot) guiAutomodCategoryDelete(in *mooted.Interaction, arg string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -509,7 +509,7 @@ func (b *Bot) guiAutomodCategoryDelete(in *mooted.Interaction, arg string) {
 	cfg := parseAutomodConfig(rule.Config)
 	idx := automodCustomCategoryIndex(cfg, key)
 	if idx < 0 {
-		embed, comps := b.guiAutomodCategoryView(rule, key, "❌ Built-in categories can be turned off, but not deleted.")
+		embed, comps := b.guiAutomodCategoryView(rule, key, "Built-in categories can be turned off, but not deleted.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -525,12 +525,12 @@ func (b *Bot) guiAutomodCategoryDelete(in *mooted.Interaction, arg string) {
 	if cfg.CategoryPatterns != nil {
 		delete(cfg.CategoryPatterns, key)
 	}
-	notice := fmt.Sprintf("✅ Deleted category `%s`.", label)
+	notice := fmt.Sprintf("Deleted category `%s`.", label)
 	if err := b.automodSetConfig(rule, cfg); err != nil {
-		notice = "❌ Could not delete the category."
+		notice = "Could not delete the category."
 	} else if err := b.automodSaveRule(rule); err != nil {
 		b.log.Warn("gui: delete automod category", "err", err)
-		notice = "❌ Could not delete the category."
+		notice = "Could not delete the category."
 	}
 	embed, comps := b.guiAutomodContentView(rule, notice)
 	b.guiUpdate(in, embed, comps)
@@ -548,7 +548,7 @@ func (b *Bot) guiAutomodCategoryReset(in *mooted.Interaction, arg string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -556,23 +556,23 @@ func (b *Bot) guiAutomodCategoryReset(in *mooted.Interaction, arg string) {
 	cfg := parseAutomodConfig(rule.Config)
 	if !automodBuiltinCategory(key) {
 		if automodCustomCategoryIndex(cfg, key) >= 0 {
-			embed, comps := b.guiAutomodCategoryView(rule, key, "❌ Custom categories have no default patterns.")
+			embed, comps := b.guiAutomodCategoryView(rule, key, "Custom categories have no default patterns.")
 			b.guiUpdate(in, embed, comps)
 			return
 		}
-		embed, comps := b.guiAutomodContentView(rule, "❌ That category no longer exists.")
+		embed, comps := b.guiAutomodContentView(rule, "That category no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	if cfg.CategoryPatterns != nil {
 		delete(cfg.CategoryPatterns, key)
 	}
-	notice := "✅ Patterns reset to defaults."
+	notice := "Patterns reset to defaults."
 	if err := b.automodSetConfig(rule, cfg); err != nil {
-		notice = "❌ Could not reset the category."
+		notice = "Could not reset the category."
 	} else if err := b.automodSaveRule(rule); err != nil {
 		b.log.Warn("gui: reset automod category", "err", err)
-		notice = "❌ Could not reset the category."
+		notice = "Could not reset the category."
 	}
 	embed, comps := b.guiAutomodCategoryView(rule, key, notice)
 	b.guiUpdate(in, embed, comps)
@@ -585,19 +585,19 @@ func (b *Bot) guiAutomodBlockToggle(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	automodConvertRuleToMulti(rule)
 	rule.DeleteMessage = !rule.DeleteMessage
-	notice := "✅ Block message turned on."
+	notice := "Block message turned on."
 	if !rule.DeleteMessage {
-		notice = "✅ Block message turned off."
+		notice = "Block message turned off."
 	}
 	if err := b.automodSaveRule(rule); err != nil {
 		b.log.Warn("gui: save automod block toggle", "err", err)
-		notice = "❌ Could not save the rule."
+		notice = "Could not save the rule."
 	}
 	embed, comps := b.guiAutomodResponseView(rule, notice)
 	b.guiUpdate(in, embed, comps)
@@ -610,25 +610,40 @@ func (b *Bot) guiAutomodAlertSelect(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	automodConvertRuleToMulti(rule)
-	notice := "✅ Alert channel updated."
+	cfg := parseAutomodConfig(rule.Config)
+	notice := "Alert channel updated."
+	failed := false
 	raw := strings.TrimSpace(interactionValue(in, 0))
-	if raw == "0" || raw == "" {
+	switch {
+	case raw == "dm":
+		cfg.AlertDM = true
 		rule.AlertChannelID = 0
-		notice = "✅ Alerts turned off."
-	} else if id, perr := strconv.ParseInt(raw, 10, 64); perr != nil || id < 1 {
-		notice = "❌ That alert channel is not valid."
-	} else {
-		rule.AlertChannelID = id
+		notice = "Alerts will be sent by direct message."
+	case raw == "0" || raw == "":
+		cfg.AlertDM = false
+		rule.AlertChannelID = 0
+		notice = "Alerts turned off."
+	default:
+		if id, perr := strconv.ParseInt(raw, 10, 64); perr != nil || id < 1 {
+			notice = "That alert channel is not valid."
+			failed = true
+		} else {
+			cfg.AlertDM = false
+			rule.AlertChannelID = id
+		}
 	}
-	if !strings.HasPrefix(notice, "❌") {
-		if err := b.automodSaveRule(rule); err != nil {
+	if !failed {
+		if err := b.automodSetConfig(rule, cfg); err != nil {
+			b.log.Warn("gui: save automod alert config", "err", err)
+			notice = "Could not save the rule."
+		} else if err := b.automodSaveRule(rule); err != nil {
 			b.log.Warn("gui: save automod alert channel", "err", err)
-			notice = "❌ Could not save the rule."
+			notice = "Could not save the rule."
 		}
 	}
 	embed, comps := b.guiAutomodResponseView(rule, notice)
@@ -642,28 +657,30 @@ func (b *Bot) guiAutomodTimeoutSelect(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	automodConvertRuleToMulti(rule)
-	notice := "✅ Time out updated."
+	notice := "Time out updated."
+	failed := false
 	raw := strings.TrimSpace(interactionValue(in, 0))
 	secs, perr := strconv.Atoi(raw)
 	if perr != nil || !automodValidTimeout(secs) {
-		notice = "❌ That time out duration is not valid."
+		notice = "That time out duration is not valid."
+		failed = true
 	} else if secs == 0 {
 		rule.Action = "none"
 		rule.DurationSeconds = 0
-		notice = "✅ Time out turned off."
+		notice = "Time out turned off."
 	} else {
 		rule.Action = "mute"
 		rule.DurationSeconds = secs
 	}
-	if !strings.HasPrefix(notice, "❌") {
+	if !failed {
 		if err := b.automodSaveRule(rule); err != nil {
 			b.log.Warn("gui: save automod timeout", "err", err)
-			notice = "❌ Could not save the rule."
+			notice = "Could not save the rule."
 		}
 	}
 	embed, comps := b.guiAutomodResponseView(rule, notice)
@@ -698,17 +715,17 @@ func (b *Bot) guiAutomodCreateModal(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	name := strings.TrimSpace(interactionFieldString(in, "name"))
 	if name == "" || len([]rune(name)) > 50 {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ Rule name must be 1 to 50 characters.")
+		embed, comps := b.guiAutomodNewListView(communityID, "Rule name must be 1 to 50 characters.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	if existing, err := b.db.GetAutomodRuleByName(communityID, name); err == nil && existing != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, fmt.Sprintf("❌ A rule named `%s` already exists.", name))
+		embed, comps := b.guiAutomodNewListView(communityID, fmt.Sprintf("A rule named `%s` already exists.", name))
 		b.guiUpdate(in, embed, comps)
 		return
 	} else if err != nil && err != store.ErrNotFound {
 		b.log.Warn("gui: check automod rule name", "err", err)
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ Could not save the rule.")
+		embed, comps := b.guiAutomodNewListView(communityID, "Could not save the rule.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -721,7 +738,7 @@ func (b *Bot) guiAutomodCreateModal(in *mooted.Interaction) {
 	}
 	raw, err := json.Marshal(cfg)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ Could not save the rule.")
+		embed, comps := b.guiAutomodNewListView(communityID, "Could not save the rule.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -743,11 +760,11 @@ func (b *Bot) guiAutomodCreateModal(in *mooted.Interaction) {
 	}
 	if err := b.db.CreateAutomodRule(rule); err != nil {
 		b.log.Warn("gui: create automod rule", "err", err)
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ Could not save the rule.")
+		embed, comps := b.guiAutomodNewListView(communityID, "Could not save the rule.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	embed, comps := b.guiAutomodRuleMainView(rule, fmt.Sprintf("✅ Created rule `%s`. It is off until you enable it.", rule.Name))
+	embed, comps := b.guiAutomodRuleMainView(rule, fmt.Sprintf("Created rule `%s`. It is off until you enable it.", rule.Name))
 	b.guiUpdate(in, embed, comps)
 }
 
@@ -758,7 +775,7 @@ func (b *Bot) guiAutomodContentForm(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -787,7 +804,7 @@ func (b *Bot) guiAutomodContentModal(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -796,12 +813,12 @@ func (b *Bot) guiAutomodContentModal(in *mooted.Interaction, idStr string) {
 	notice := ""
 	name := strings.TrimSpace(interactionFieldString(in, "name"))
 	if name == "" || len([]rune(name)) > 50 {
-		notice = "❌ Rule name must be 1 to 50 characters."
+		notice = "Rule name must be 1 to 50 characters."
 	} else if name != rule.Name {
 		if other, gerr := b.db.GetAutomodRuleByName(communityID, name); gerr == nil && other != nil && other.ID != rule.ID {
-			notice = fmt.Sprintf("❌ A rule named `%s` already exists.", name)
+			notice = fmt.Sprintf("A rule named `%s` already exists.", name)
 		} else if gerr != nil && gerr != store.ErrNotFound {
-			notice = "❌ Could not save the rule."
+			notice = "Could not save the rule."
 		}
 	}
 	if notice == "" {
@@ -809,7 +826,7 @@ func (b *Bot) guiAutomodContentModal(in *mooted.Interaction, idStr string) {
 		if raw := strings.TrimSpace(interactionFieldString(in, "mention_limit")); raw != "" {
 			n, perr := strconv.Atoi(raw)
 			if perr != nil || n < 1 || n > 100 {
-				notice = "❌ Mention limit must be a number from 1 to 100."
+				notice = "Mention limit must be a number from 1 to 100."
 			} else {
 				limit = n
 			}
@@ -820,12 +837,12 @@ func (b *Bot) guiAutomodContentModal(in *mooted.Interaction, idStr string) {
 			cfg.MentionLimit = limit
 			rule.Name = name
 			if err := b.automodSetConfig(rule, cfg); err != nil {
-				notice = "❌ Could not save the rule."
+				notice = "Could not save the rule."
 			} else if err := b.automodSaveRule(rule); err != nil {
 				b.log.Warn("gui: save automod content", "err", err)
-				notice = "❌ Could not save the rule."
+				notice = "Could not save the rule."
 			} else {
-				notice = "✅ Content settings saved."
+				notice = "Content settings saved."
 			}
 		}
 	}
@@ -840,7 +857,7 @@ func (b *Bot) guiAutomodMessageForm(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -856,16 +873,16 @@ func (b *Bot) guiAutomodMessageModal(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	automodConvertRuleToMulti(rule)
 	rule.CustomMessage = truncate(strings.TrimSpace(interactionFieldString(in, "message")), 1000)
-	notice := "✅ Blocked message saved."
+	notice := "Blocked message saved."
 	if err := b.automodSaveRule(rule); err != nil {
 		b.log.Warn("gui: save automod custom message", "err", err)
-		notice = "❌ Could not save the rule."
+		notice = "Could not save the rule."
 	}
 	embed, comps := b.guiAutomodResponseView(rule, notice)
 	b.guiUpdate(in, embed, comps)
@@ -878,7 +895,7 @@ func (b *Bot) guiAutomodExemptForm(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -905,17 +922,17 @@ func (b *Bot) guiAutomodExemptModal(in *mooted.Interaction, idStr string) {
 	communityID := interactionCommunityID(in)
 	rule, err := b.automodRuleByID(communityID, idStr)
 	if err != nil {
-		embed, comps := b.guiAutomodNewListView(communityID, "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodNewListView(communityID, "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	automodConvertRuleToMulti(rule)
 	rule.ExemptRoles = automodIDListJSON(interactionFieldIDs(in, "exempt_roles"))
 	rule.ExemptChannels = automodIDListJSON(interactionFieldIDs(in, "exempt_channels"))
-	notice := "✅ Exemptions saved."
+	notice := "Exemptions saved."
 	if err := b.automodSaveRule(rule); err != nil {
 		b.log.Warn("gui: save automod exemptions", "err", err)
-		notice = "❌ Could not save the rule."
+		notice = "Could not save the rule."
 	}
 	embed, comps := b.guiAutomodExemptView(rule, notice)
 	b.guiUpdate(in, embed, comps)
@@ -1020,7 +1037,9 @@ func (b *Bot) guiAutomodRuleMainView(rule *store.AutomodRule, notice string) (mo
 		blocked = fmt.Sprintf("%d custom words or phrases", len(cfg.Words))
 	}
 	alert := "none"
-	if rule.AlertChannelID != 0 {
+	if cfg.AlertDM {
+		alert = "direct message to member"
+	} else if rule.AlertChannelID != 0 {
 		alert = mentionChannel(rule.AlertChannelID)
 	}
 	timeout := "none"
@@ -1035,7 +1054,7 @@ func (b *Bot) guiAutomodRuleMainView(rule *store.AutomodRule, notice string) (mo
 	if notice != "" {
 		sb.WriteString(notice + "\n\n")
 	}
-	fmt.Fprintf(&sb, "**Rule status:** %s\n\n**What to block**\nCategories: %s\nCustom words: %s\nMention limit: %d\nAllowed words: %d\n\n**Response**\nBlock message: %s\nAlert channel: %s\nTime out: %s\nCustom blocked message: %s\n\n**Exemptions**\nRoles: %s\nChannels: %s\nAdmins and members with Manage Server are always exempt.",
+	fmt.Fprintf(&sb, "**Rule status:** %s\n\n**What to block**\nCategories: %s\nCustom words: %s\nMention limit: %d\nAllowed words: %d\n\n**Response**\nBlock message: %s\nAlert: %s\nTime out: %s\nCustom blocked message: %s\n\n**Exemptions**\nRoles: %s\nChannels: %s\nAdmins and members with Manage Server are always exempt.",
 		state, emptyDash(strings.Join(catNames, ", ")), blocked, func() int { _, _, l := automodMultiParams(cfg); return l }(), len(cfg.AllowedWords),
 		onOff(rule.DeleteMessage), alert, timeout, msg,
 		automodRoleList(automodParseIDList(rule.ExemptRoles)), automodChannelList(automodParseIDList(rule.ExemptChannels)))
@@ -1228,8 +1247,11 @@ func (b *Bot) guiAutomodCategoryView(rule *store.AutomodRule, key, notice string
 }
 
 func (b *Bot) guiAutomodResponseView(rule *store.AutomodRule, notice string) (mooted.Embed, []mooted.Component) {
+	cfg := parseAutomodConfig(rule.Config)
 	alert := "none"
-	if rule.AlertChannelID != 0 {
+	if cfg.AlertDM {
+		alert = "Direct message to member"
+	} else if rule.AlertChannelID != 0 {
 		alert = mentionChannel(rule.AlertChannelID)
 	}
 	timeout := "none"
@@ -1244,8 +1266,8 @@ func (b *Bot) guiAutomodResponseView(rule *store.AutomodRule, notice string) (mo
 	if notice != "" {
 		sb.WriteString(notice + "\n\n")
 	}
-	sb.WriteString("Choose a response. You can block the message, send an alert to a moderator channel, and time out the member.\n\n")
-	fmt.Fprintf(&sb, "**Block message:** %s\n**Alert channel:** %s\n**Time out member:** %s\n**Custom blocked message:** %s",
+	sb.WriteString("Choose a response. You can block the message, send an alert to a moderator channel or by direct message to the member, and time out the member.\n\n")
+	fmt.Fprintf(&sb, "**Block message:** %s\n**Alert:** %s\n**Time out member:** %s\n**Custom blocked message:** %s",
 		onOff(rule.DeleteMessage), alert, timeout, msg)
 	embed := mooted.Embed{
 		Title:       "Response: " + truncate(rule.Name, 180),
@@ -1254,7 +1276,10 @@ func (b *Bot) guiAutomodResponseView(rule *store.AutomodRule, notice string) (mo
 		Footer:      &mooted.EmbedFooter{Text: "Only you can see this panel."},
 	}
 	id := int64String(rule.ID)
-	alertOpts := []mooted.SelectOption{{Label: "Don't send alerts", Value: "0", Description: "Turn alert messages off", Default: rule.AlertChannelID == 0}}
+	alertOpts := []mooted.SelectOption{
+		{Label: "Don't send alerts", Value: "0", Description: "Turn alert messages off", Default: !cfg.AlertDM && rule.AlertChannelID == 0},
+		{Label: "Direct message to the member", Value: "dm", Description: "Send the alert to the member as a DM", Default: cfg.AlertDM},
+	}
 	if channels, err := b.cache.Channels(b.ctx(), rule.CommunityID); err == nil {
 		for _, ch := range channels {
 			if ch.Kind != "text" {
@@ -1264,7 +1289,7 @@ func (b *Bot) guiAutomodResponseView(rule *store.AutomodRule, notice string) (mo
 				Label:       truncate("#"+ch.Name, 100),
 				Value:       int64String(ch.ID),
 				Description: "Send alerts to this channel",
-				Default:     rule.AlertChannelID == ch.ID,
+				Default:     !cfg.AlertDM && rule.AlertChannelID == ch.ID,
 			})
 		}
 	}
@@ -1283,7 +1308,7 @@ func (b *Bot) guiAutomodResponseView(rule *store.AutomodRule, notice string) (mo
 		blockStyle = 3
 	}
 	comps := []mooted.Component{
-		guiRow(guiSelect(guiPrefix+"amalert:"+id, "Send alerts to a channel", alertOpts)),
+		guiRow(guiSelect(guiPrefix+"amalert:"+id, "Send alerts to a channel or by direct message", alertOpts)),
 		guiRow(guiSelect(guiPrefix+"amtimeout:"+id, "Time out member", timeoutOpts)),
 		guiRow(
 			guiButton(blockLabel, blockStyle, guiPrefix+"amblock:"+id),

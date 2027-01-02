@@ -87,7 +87,7 @@ func (b *Bot) guiHandleRepEditForm(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	cfg, err := b.db.GetRepConfig(communityID)
 	if err != nil {
-		embed, comps := b.guiRepView(communityID, "❌ Could not load reputation settings.")
+		embed, comps := b.guiRepView(communityID, "Could not load reputation settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -119,24 +119,24 @@ func (b *Bot) guiHandleRepModal(in *mooted.Interaction) {
 	cfg, err := b.db.GetRepConfig(communityID)
 	if err != nil {
 		b.log.Warn("gui: load rep config", "err", err)
-		embed, comps := b.guiRepView(communityID, "❌ Could not load reputation settings.")
+		embed, comps := b.guiRepView(communityID, "Could not load reputation settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	notice := ""
 	if v := strings.TrimSpace(interactionFieldString(in, "points_name")); v != "" {
 		if msg := applyRepSetting(cfg, "points_name", v); msg != "" {
-			notice = "❌ " + msg
+			notice = msg
 		}
 	}
 	if v := strings.TrimSpace(interactionFieldString(in, "cooldown")); v != "" && notice == "" {
 		if msg := applyRepSetting(cfg, "cooldown", v); msg != "" {
-			notice = "❌ " + msg
+			notice = msg
 		}
 	}
 	if v := strings.TrimSpace(interactionFieldString(in, "max_points")); v != "" && notice == "" {
 		if msg := applyRepSetting(cfg, "max_points", v); msg != "" {
-			notice = "❌ " + msg
+			notice = msg
 		}
 	}
 	if id, ok := interactionFieldID(in, "admin_role"); ok && id > 0 {
@@ -147,9 +147,9 @@ func (b *Bot) guiHandleRepModal(in *mooted.Interaction) {
 	if notice == "" {
 		if err := b.db.SetRepConfig(cfg, nowUnix()); err != nil {
 			b.log.Warn("gui: save rep config", "err", err)
-			notice = "❌ Could not save reputation settings."
+			notice = "Could not save reputation settings."
 		} else {
-			notice = "✅ Reputation settings saved."
+			notice = "Reputation settings saved."
 		}
 	}
 	embed, comps := b.guiRepView(communityID, notice)
@@ -212,7 +212,7 @@ func (b *Bot) guiHandleTicketEditForm(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	cfg, err := b.db.GetTicketConfig(communityID)
 	if err != nil {
-		embed, comps := b.guiTicketsView(communityID, "❌ Could not load ticket settings.")
+		embed, comps := b.guiTicketsView(communityID, "Could not load ticket settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -253,7 +253,7 @@ func (b *Bot) guiHandleTicketModal(in *mooted.Interaction) {
 	cfg, err := b.db.GetTicketConfig(communityID)
 	if err != nil {
 		b.log.Warn("gui: load ticket config", "err", err)
-		embed, comps := b.guiTicketsView(communityID, "❌ Could not load ticket settings.")
+		embed, comps := b.guiTicketsView(communityID, "Could not load ticket settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -274,7 +274,7 @@ func (b *Bot) guiHandleTicketModal(in *mooted.Interaction) {
 		} else if id, err := strconv.ParseInt(strings.TrimPrefix(v, "#"), 10, 64); err == nil && id > 0 {
 			cfg.CategoryID = id
 		} else {
-			embed, comps := b.guiTicketsView(communityID, "❌ Category ID must be a number, or off to clear.")
+			embed, comps := b.guiTicketsView(communityID, "Category ID must be a number, or off to clear.")
 			b.guiUpdate(in, embed, comps)
 			return
 		}
@@ -287,9 +287,9 @@ func (b *Bot) guiHandleTicketModal(in *mooted.Interaction) {
 	notice := ""
 	if err := b.db.SetTicketConfig(cfg, nowUnix()); err != nil {
 		b.log.Warn("gui: save ticket config", "err", err)
-		notice = "❌ Could not save ticket settings."
+		notice = "Could not save ticket settings."
 	} else {
-		notice = "✅ Ticket settings saved."
+		notice = "Ticket settings saved."
 	}
 	embed, comps := b.guiTicketsView(communityID, notice)
 	b.guiUpdate(in, embed, comps)
@@ -302,7 +302,7 @@ func (b *Bot) guiHandleTicketPanelPost(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	cfg, err := b.db.GetTicketConfig(communityID)
 	if err != nil {
-		embed, comps := b.guiTicketsView(communityID, "❌ Could not load ticket settings.")
+		embed, comps := b.guiTicketsView(communityID, "Could not load ticket settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -328,7 +328,7 @@ func (b *Bot) guiHandleTicketPanelPost(in *mooted.Interaction) {
 	notice := ""
 	if err != nil {
 		b.log.Warn("gui: post ticket panel", "err", err)
-		notice = "❌ Could not post the ticket panel: " + truncate(apiErrorText(err), 200)
+		notice = "Could not post the ticket panel: " + truncate(apiErrorText(err), 200)
 	} else {
 		cfg.PanelChannelID = in.ChannelID
 		if msg != nil {
@@ -337,7 +337,7 @@ func (b *Bot) guiHandleTicketPanelPost(in *mooted.Interaction) {
 		if err := b.db.SetTicketConfig(cfg, nowUnix()); err != nil {
 			b.log.Warn("gui: save ticket panel", "err", err)
 		}
-		notice = "✅ Posted the ticket panel in " + mentionChannel(in.ChannelID) + "."
+		notice = "Posted the ticket panel in " + mentionChannel(in.ChannelID) + "."
 	}
 	viewEmbed, comps := b.guiTicketsView(communityID, notice)
 	b.guiUpdate(in, viewEmbed, comps)
@@ -424,7 +424,7 @@ func (b *Bot) guiHandleVerifyEditForm(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	cfg, err := b.db.GetVerificationConfig(communityID)
 	if err != nil {
-		embed, comps := b.guiVerificationView(communityID, "❌ Could not load verification settings.")
+		embed, comps := b.guiVerificationView(communityID, "Could not load verification settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -460,13 +460,13 @@ func (b *Bot) guiHandleVerifyModal(in *mooted.Interaction) {
 	cfg, err := b.db.GetVerificationConfig(communityID)
 	if err != nil {
 		b.log.Warn("gui: load verification config", "err", err)
-		embed, comps := b.guiVerificationView(communityID, "❌ Could not load verification settings.")
+		embed, comps := b.guiVerificationView(communityID, "Could not load verification settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	roleID, ok := interactionFieldID(in, "role")
 	if !ok || roleID < 1 {
-		embed, comps := b.guiVerificationView(communityID, "❌ Choose a verified role.")
+		embed, comps := b.guiVerificationView(communityID, "Choose a verified role.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -479,12 +479,12 @@ func (b *Bot) guiHandleVerifyModal(in *mooted.Interaction) {
 		}
 	}
 	if role == nil {
-		embed, comps := b.guiVerificationView(communityID, "❌ That role was not found.")
+		embed, comps := b.guiVerificationView(communityID, "That role was not found.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	if err := b.checkAssignableRole(communityID, role); err != nil {
-		embed, comps := b.guiVerificationView(communityID, "❌ "+guiUpperFirst(err.Error())+".")
+		embed, comps := b.guiVerificationView(communityID, guiUpperFirst(err.Error())+".")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -507,7 +507,7 @@ func (b *Bot) guiHandleVerifyModal(in *mooted.Interaction) {
 	notice := ""
 	if err != nil {
 		b.log.Warn("gui: post verification panel", "err", err)
-		notice = "❌ Could not post the verification panel: " + truncate(apiErrorText(err), 200)
+		notice = "Could not post the verification panel: " + truncate(apiErrorText(err), 200)
 	} else {
 		cfg.ChannelID = channelID
 		cfg.MessageID = 0
@@ -516,9 +516,9 @@ func (b *Bot) guiHandleVerifyModal(in *mooted.Interaction) {
 		}
 		if err := b.db.SetVerificationConfig(cfg, nowUnix()); err != nil {
 			b.log.Warn("gui: save verification config", "err", err)
-			notice = "❌ Could not save verification settings."
+			notice = "Could not save verification settings."
 		} else {
-			notice = "✅ Verification set up: members get " + mentionRole(cfg.RoleID) + "."
+			notice = "Verification set up: members get " + mentionRole(cfg.RoleID) + "."
 			if oldMessage != 0 && oldChannel != 0 && (oldChannel != cfg.ChannelID || oldMessage != cfg.MessageID) {
 				if derr := b.api.DeleteMessage(b.ctx(), oldChannel, oldMessage); derr != nil && !isNotFound(derr) {
 					b.log.Debug("could not delete old verification panel", "err", derr)
@@ -537,7 +537,7 @@ func (b *Bot) guiHandleVerifyDisable(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	cfg, err := b.db.GetVerificationConfig(communityID)
 	if err != nil {
-		embed, comps := b.guiVerificationView(communityID, "❌ Could not load verification settings.")
+		embed, comps := b.guiVerificationView(communityID, "Could not load verification settings.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -549,10 +549,10 @@ func (b *Bot) guiHandleVerifyDisable(in *mooted.Interaction) {
 	cfg.RoleID = 0
 	cfg.MessageID = 0
 	cfg.ChannelID = 0
-	notice := "✅ Verification turned off."
+	notice := "Verification turned off."
 	if err := b.db.SetVerificationConfig(cfg, nowUnix()); err != nil {
 		b.log.Warn("gui: disable verification", "err", err)
-		notice = "❌ Could not save verification settings."
+		notice = "Could not save verification settings."
 	}
 	embed, comps := b.guiVerificationView(communityID, notice)
 	b.guiUpdate(in, embed, comps)
@@ -566,7 +566,7 @@ func (b *Bot) guiHandleVerifyPostPanel(in *mooted.Interaction) {
 	cfg, err := b.db.GetVerificationConfig(communityID)
 	notice := ""
 	if err != nil || cfg.RoleID == 0 {
-		notice = "❌ Set up a verified role first."
+		notice = "Set up a verified role first."
 	} else {
 		channelID := cfg.ChannelID
 		if channelID == 0 {
@@ -575,7 +575,7 @@ func (b *Bot) guiHandleVerifyPostPanel(in *mooted.Interaction) {
 		msg, err := b.postVerificationPanel(channelID, cfg)
 		if err != nil {
 			b.log.Warn("gui: repost verification panel", "err", err)
-			notice = "❌ Could not post the verification panel: " + truncate(apiErrorText(err), 200)
+			notice = "Could not post the verification panel: " + truncate(apiErrorText(err), 200)
 		} else {
 			cfg.ChannelID = channelID
 			if msg != nil {
@@ -584,7 +584,7 @@ func (b *Bot) guiHandleVerifyPostPanel(in *mooted.Interaction) {
 			if err := b.db.SetVerificationConfig(cfg, nowUnix()); err != nil {
 				b.log.Warn("gui: save verification panel", "err", err)
 			}
-			notice = "✅ Verification panel posted in " + mentionChannel(channelID) + "."
+			notice = "Verification panel posted in " + mentionChannel(channelID) + "."
 		}
 	}
 	embed, comps := b.guiVerificationView(communityID, notice)
@@ -669,7 +669,7 @@ func (b *Bot) guiHandleVRModal(in *mooted.Interaction) {
 	roleID, rok := interactionFieldID(in, "role")
 	notice := ""
 	if !cok || !rok || channelID < 1 || roleID < 1 {
-		notice = "❌ Choose a voice channel and a role."
+		notice = "Choose a voice channel and a role."
 	} else {
 		roles, _ := b.cache.Roles(b.ctx(), communityID)
 		var role *mooted.Role
@@ -680,19 +680,19 @@ func (b *Bot) guiHandleVRModal(in *mooted.Interaction) {
 			}
 		}
 		if role == nil {
-			notice = "❌ That role was not found."
+			notice = "That role was not found."
 		} else if err := b.checkAssignableRole(communityID, role); err != nil {
-			notice = "❌ " + guiUpperFirst(err.Error()) + "."
+			notice = guiUpperFirst(err.Error()) + "."
 		} else {
 			added, err := b.db.AddVoiceRole(&store.VoiceRole{CommunityID: communityID, ChannelID: channelID, RoleID: roleID, CreatedAt: nowUnix()})
 			switch {
 			case err != nil:
 				b.log.Warn("gui: add voice role", "err", err)
-				notice = "❌ Could not save the voice role."
+				notice = "Could not save the voice role."
 			case !added:
 				notice = "That voice role rule already exists."
 			default:
-				notice = fmt.Sprintf("✅ Members in %s now get %s.", mentionChannel(channelID), mentionRole(roleID))
+				notice = fmt.Sprintf("Members in %s now get %s.", mentionChannel(channelID), mentionRole(roleID))
 			}
 		}
 	}
@@ -714,7 +714,7 @@ func (b *Bot) guiHandleVRRemove(in *mooted.Interaction) {
 	raw := interactionValue(in, 0)
 	parts := strings.SplitN(raw, ":", 2)
 	if len(parts) != 2 {
-		notice = "❌ That voice role rule is not valid."
+		notice = "That voice role rule is not valid."
 	} else {
 		chID, _ := strconv.ParseInt(parts[0], 10, 64)
 		roleID, _ := strconv.ParseInt(parts[1], 10, 64)
@@ -722,11 +722,11 @@ func (b *Bot) guiHandleVRRemove(in *mooted.Interaction) {
 		switch {
 		case err != nil:
 			b.log.Warn("gui: remove voice role", "err", err)
-			notice = "❌ Could not remove the voice role."
+			notice = "Could not remove the voice role."
 		case !removed:
-			notice = "❌ That rule no longer exists."
+			notice = "That rule no longer exists."
 		default:
-			notice = fmt.Sprintf("✅ Removed voice role %s for %s.", mentionRole(roleID), mentionChannel(chID))
+			notice = fmt.Sprintf("Removed voice role %s for %s.", mentionRole(roleID), mentionChannel(chID))
 		}
 	}
 	embed, comps := b.guiVoiceRolesView(communityID, notice)
@@ -820,7 +820,7 @@ func (b *Bot) guiHandleStatsModal(in *mooted.Interaction) {
 	kind := strings.TrimSpace(interactionFieldString(in, "kind"))
 	notice := ""
 	if !ok || channelID < 1 {
-		notice = "❌ Choose a channel."
+		notice = "Choose a channel."
 	} else {
 		valid := false
 		for _, k := range statKinds {
@@ -830,19 +830,19 @@ func (b *Bot) guiHandleStatsModal(in *mooted.Interaction) {
 			}
 		}
 		if !valid {
-			notice = "❌ Choose a stat kind."
+			notice = "Choose a stat kind."
 		} else {
 			template := truncate(strings.TrimSpace(interactionFieldString(in, "template")), 200)
 			counter := &store.StatCounter{CommunityID: communityID, ChannelID: channelID, Kind: kind, Template: template, UpdatedAt: nowUnix()}
 			if err := b.db.AddStatCounter(counter); err != nil {
 				b.log.Warn("gui: add stat counter", "err", err)
-				notice = "❌ Could not save the stat counter."
+				notice = "Could not save the stat counter."
 			} else if err := b.updateStatCounter(counter); err != nil {
 				b.log.Warn("gui: update stat counter", "err", err)
-				notice = "✅ Saved the counter, but the first rename failed: " + truncate(apiErrorText(err), 200)
+				notice = "Saved the counter, but the first rename failed: " + truncate(apiErrorText(err), 200)
 			} else {
 				value, _ := b.statValue(communityID, kind)
-				notice = fmt.Sprintf("✅ %s will show `%s`.", mentionChannel(channelID), renderStatName(template, kind, value))
+				notice = fmt.Sprintf("%s will show `%s`.", mentionChannel(channelID), renderStatName(template, kind, value))
 			}
 		}
 	}
@@ -863,14 +863,14 @@ func (b *Bot) guiHandleStatsRemove(in *mooted.Interaction) {
 	}
 	chID, err := strconv.ParseInt(interactionValue(in, 0), 10, 64)
 	if err != nil || chID < 1 {
-		notice = "❌ That counter is not valid."
+		notice = "That counter is not valid."
 	} else if removed, err := b.db.RemoveStatCounter(communityID, chID); err != nil {
 		b.log.Warn("gui: remove stat counter", "err", err)
-		notice = "❌ Could not remove the counter."
+		notice = "Could not remove the counter."
 	} else if !removed {
-		notice = "❌ That counter no longer exists."
+		notice = "That counter no longer exists."
 	} else {
-		notice = "✅ Removed the counter for " + mentionChannel(chID) + "."
+		notice = "Removed the counter for " + mentionChannel(chID) + "."
 	}
 	embed, comps := b.guiStatsView(communityID, notice)
 	b.guiUpdate(in, embed, comps)
@@ -883,9 +883,9 @@ func (b *Bot) guiHandleStatsRefresh(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	notice := ""
 	if count, err := b.refreshStatCounters(communityID); err != nil {
-		notice = fmt.Sprintf("⚠ Refreshed %d counter(s), but some failed: %s", count, truncate(apiErrorText(err), 200))
+		notice = fmt.Sprintf("Refreshed %d counter(s), but some failed: %s", count, truncate(apiErrorText(err), 200))
 	} else {
-		notice = fmt.Sprintf("✅ Refreshed %d counter(s).", count)
+		notice = fmt.Sprintf("Refreshed %d counter(s).", count)
 	}
 	embed, comps := b.guiStatsView(communityID, notice)
 	b.guiUpdate(in, embed, comps)
@@ -990,27 +990,27 @@ func (b *Bot) guiHandleFeedModal(in *mooted.Interaction) {
 	feedURL, errMsg := normalizeFeedURL(kind, rawURL)
 	switch {
 	case !cok || channelID < 1:
-		notice = "❌ Choose a channel."
+		notice = "Choose a channel."
 	case kind != "rss" && kind != "youtube":
-		notice = "❌ Kind must be rss or youtube."
+		notice = "Kind must be rss or youtube."
 	case errMsg != "":
-		notice = "❌ " + errMsg
+		notice = errMsg
 	default:
 		if err := validateFeedURL(feedURL); err != nil {
-			notice = "❌ " + err.Error()
+			notice = err.Error()
 		} else {
 			now := nowUnix()
 			f := &store.Feed{CommunityID: communityID, ChannelID: channelID, URL: feedURL, Kind: kind, Name: name, CreatedAt: now, UpdatedAt: now}
 			if err := b.db.AddFeed(f); err != nil {
 				b.log.Warn("gui: add feed", "err", err)
-				notice = "❌ Could not save the feed."
+				notice = "Could not save the feed."
 			} else {
 				if items, err := fetchFeedItems(b.httpClient, f.URL); err != nil {
 					b.log.Warn("gui: read new feed", "feed_id", f.ID, "err", err)
 				} else if len(items) > 0 {
 					_ = b.db.SetFeedState(f.ID, items[0].ID, now)
 				}
-				notice = fmt.Sprintf("✅ Added feed `#%d` for %s.", f.ID, mentionChannel(channelID))
+				notice = fmt.Sprintf("Added feed `#%d` for %s.", f.ID, mentionChannel(channelID))
 			}
 		}
 	}
@@ -1031,14 +1031,14 @@ func (b *Bot) guiHandleFeedRemove(in *mooted.Interaction) {
 	}
 	id, err := strconv.ParseInt(interactionValue(in, 0), 10, 64)
 	if err != nil || id < 1 {
-		notice = "❌ That feed is not valid."
+		notice = "That feed is not valid."
 	} else if removed, err := b.db.DeleteFeed(communityID, id); err != nil {
 		b.log.Warn("gui: remove feed", "err", err)
-		notice = "❌ Could not remove the feed."
+		notice = "Could not remove the feed."
 	} else if !removed {
-		notice = "❌ That feed no longer exists."
+		notice = "That feed no longer exists."
 	} else {
-		notice = fmt.Sprintf("✅ Removed feed `#%d`.", id)
+		notice = fmt.Sprintf("Removed feed `#%d`.", id)
 	}
 	embed, comps := b.guiFeedsView(communityID, notice)
 	b.guiUpdate(in, embed, comps)
@@ -1053,7 +1053,7 @@ func (b *Bot) guiHandleFeedCheck(in *mooted.Interaction) {
 	notice := ""
 	newItems := 0
 	if err != nil {
-		notice = "❌ Could not load feeds."
+		notice = "Could not load feeds."
 	} else {
 		for i := range feeds {
 			n, cerr := b.checkFeed(&feeds[i])
@@ -1063,7 +1063,7 @@ func (b *Bot) guiHandleFeedCheck(in *mooted.Interaction) {
 			}
 			newItems += n
 		}
-		notice = fmt.Sprintf("✅ Checked %d feed(s): %d new item(s).", len(feeds), newItems)
+		notice = fmt.Sprintf("Checked %d feed(s): %d new item(s).", len(feeds), newItems)
 	}
 	embed, comps := b.guiFeedsView(communityID, notice)
 	b.guiUpdate(in, embed, comps)
@@ -1143,10 +1143,10 @@ func (b *Bot) guiHandleTriviaReset(in *mooted.Interaction) {
 		return
 	}
 	communityID := interactionCommunityID(in)
-	notice := "✅ Trivia leaderboard reset."
+	notice := "Trivia leaderboard reset."
 	if err := b.db.ResetTriviaScores(communityID); err != nil {
 		b.log.Warn("gui: reset trivia", "err", err)
-		notice = "❌ Could not reset the trivia leaderboard."
+		notice = "Could not reset the trivia leaderboard."
 	}
 	embed, comps := b.guiTriviaView(communityID, notice)
 	b.guiUpdate(in, embed, comps)
@@ -1211,14 +1211,14 @@ func (b *Bot) guiHandleReminderDelete(in *mooted.Interaction) {
 	}
 	id, err := strconv.ParseInt(interactionValue(in, 0), 10, 64)
 	if err != nil || id < 1 {
-		notice = "❌ That reminder is not valid."
+		notice = "That reminder is not valid."
 	} else if removed, err := b.db.DeleteReminder(communityID, id); err != nil {
 		b.log.Warn("gui: delete reminder", "err", err)
-		notice = "❌ Could not delete the reminder."
+		notice = "Could not delete the reminder."
 	} else if !removed {
-		notice = "❌ That reminder no longer exists."
+		notice = "That reminder no longer exists."
 	} else {
-		notice = fmt.Sprintf("✅ Deleted reminder `#%d`.", id)
+		notice = fmt.Sprintf("Deleted reminder `#%d`.", id)
 	}
 	embed, comps := b.guiRemindersView(communityID, notice)
 	b.guiUpdate(in, embed, comps)

@@ -131,7 +131,7 @@ func TestGiveawaySlashAndEntries(t *testing.T) {
 	}
 	embed := sent.Embeds[0]
 	fields := giveawayEmbedFieldMap(embed)
-	if embed.Title != "🎉 Nitro Classic" || !strings.Contains(embed.Description, "Good luck!") || !strings.Contains(embed.Description, "Enter giveaway") {
+	if embed.Title != "Nitro Classic" || !strings.Contains(embed.Description, "Good luck!") || !strings.Contains(embed.Description, "Enter giveaway") {
 		t.Fatalf("giveaway embed = %+v", embed)
 	}
 	if fields["Status"] != "Active" || fields["Entries"] != "0" || fields["Winners"] != "2" || !strings.Contains(fields["Required role"], "<@&7>") || !strings.Contains(fields["Required role"], "Member") {

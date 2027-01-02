@@ -53,7 +53,7 @@ func (b *Bot) logMemberJoin(communityID, userID int64, user *mooted.User, nickna
 	}
 	e := mooted.Embed{
 		Title:       "Member Joined",
-		Description: fmt.Sprintf("👋 %s joined the community.", who),
+		Description: fmt.Sprintf("%s joined the community.", who),
 		Color:       mooted.Ptr(0x62c65f),
 		Footer:      &mooted.EmbedFooter{Text: "User ID: " + int64String(userID)},
 	}
@@ -85,7 +85,7 @@ func (b *Bot) logMemberLeave(communityID, userID int64, user *mooted.User, reaso
 	}
 	e := mooted.Embed{
 		Title:       "Member Left",
-		Description: fmt.Sprintf("👋 %s %s.", who, text),
+		Description: fmt.Sprintf("%s %s.", who, text),
 		Color:       mooted.Ptr(color),
 		Footer:      &mooted.EmbedFooter{Text: "User ID: " + int64String(userID)},
 	}
@@ -102,7 +102,7 @@ func (b *Bot) logNameChange(communityID, userID int64, username, label, oldName,
 	}
 	e := mooted.Embed{
 		Title:       "Name Changed",
-		Description: fmt.Sprintf("✏️ %s's %s changed.", who, strings.ToLower(label)),
+		Description: fmt.Sprintf("%s's %s changed.", who, strings.ToLower(label)),
 		Color:       mooted.Ptr(0xfaa61a),
 		Fields: []mooted.EmbedField{
 			{Name: "Before", Value: truncate(oldName, 1024), Inline: true},
@@ -129,7 +129,7 @@ func (b *Bot) logMessageDelete(communityID, channelID, messageID int64, author m
 	}
 	e := mooted.Embed{
 		Title:       "Message Deleted",
-		Description: fmt.Sprintf("🗑️ A message by %s in %s was deleted.", messageAuthorLabel(author), mentionChannel(channelID)),
+		Description: fmt.Sprintf("A message by %s in %s was deleted.", messageAuthorLabel(author), mentionChannel(channelID)),
 		Color:       mooted.Ptr(0xed4245),
 		Fields: []mooted.EmbedField{
 			{Name: "Content", Value: truncate(content, 1024)},
@@ -153,7 +153,7 @@ func (b *Bot) logMessageEdit(communityID, channelID, messageID int64, author moo
 	}
 	e := mooted.Embed{
 		Title:       "Message Edited",
-		Description: fmt.Sprintf("✏️ %s edited a message in %s.", messageAuthorLabel(author), mentionChannel(channelID)),
+		Description: fmt.Sprintf("%s edited a message in %s.", messageAuthorLabel(author), mentionChannel(channelID)),
 		Color:       mooted.Ptr(0xfaa61a),
 		Fields: []mooted.EmbedField{
 			{Name: "Before", Value: truncate(before, 1024)},
@@ -210,7 +210,7 @@ func (b *Bot) cmdLogs(c *CmdCtx) error {
 	case "all":
 		keys = []string{"join", "leave", "names", "messages", "mod", "channels", "roles", "voice", "bans"}
 	default:
-		b.reply(c, "❌ Unknown log type. Use join, leave, names, messages, mod, channels, roles, voice, bans or all.")
+		b.reply(c, "Unknown log type. Use join, leave, names, messages, mod, channels, roles, voice, bans or all.")
 		return nil
 	}
 	if len(c.Args) < 2 {
@@ -226,7 +226,7 @@ func (b *Bot) cmdLogs(c *CmdCtx) error {
 	default:
 		ch, err := b.findTextChannel(c.CommunityID, arg)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		channelID = ch.ID

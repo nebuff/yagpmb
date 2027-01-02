@@ -401,7 +401,7 @@ func TestGUILoggingFlow(t *testing.T) {
 	id = e.component(100, "gui:logch:join", "999")
 	resp = interactionResponse(t, e.f, id)
 	settings, _ = e.b.db.GetSettings(1)
-	if settings.LogJoinChannel != 0 || !strings.Contains(resp.Embeds[0].Description, "❌") {
+	if settings.LogJoinChannel != 0 || !strings.Contains(resp.Embeds[0].Description, "not found") {
 		t.Fatalf("forged channel: settings %+v, embed %q", settings, resp.Embeds[0].Description)
 	}
 
@@ -908,7 +908,7 @@ func TestGUIAutomodAddAndEdit(t *testing.T) {
 	id = e.component(100, "gui:amalert:"+ruleID, "11")
 	resp = interactionResponse(t, e.f, id)
 	validateComponents(t, resp.Components)
-	if !strings.Contains(resp.Embeds[0].Description, "Alert channel:** <#11>") {
+	if !strings.Contains(resp.Embeds[0].Description, "Alert:** <#11>") {
 		t.Fatalf("response after alert = %q", resp.Embeds[0].Description)
 	}
 	id = e.component(100, "gui:amtimeout:"+ruleID, "300")
@@ -920,6 +920,17 @@ func TestGUIAutomodAddAndEdit(t *testing.T) {
 	rule, _ = e.b.db.GetAutomodRuleByID(1, rule.ID)
 	if rule.AlertChannelID != 11 || rule.Action != "mute" || rule.DurationSeconds != 300 {
 		t.Fatalf("response saved rule = %+v", rule)
+	}
+
+	// The alert can be sent to the member as a direct message.
+	id = e.component(100, "gui:amalert:"+ruleID, "dm")
+	resp = interactionResponse(t, e.f, id)
+	validateComponents(t, resp.Components)
+	if !strings.Contains(resp.Embeds[0].Description, "Alert:** Direct message to member") {
+		t.Fatalf("response after DM alert = %q", resp.Embeds[0].Description)
+	}
+	if rule, _ = e.b.db.GetAutomodRuleByID(1, rule.ID); rule.AlertChannelID != 0 || !parseAutomodConfig(rule.Config).AlertDM {
+		t.Fatalf("DM alert saved rule = %+v", rule)
 	}
 	id = e.component(100, "gui:ammessage:"+ruleID)
 	resp = interactionResponse(t, e.f, id)

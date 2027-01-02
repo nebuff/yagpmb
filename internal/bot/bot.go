@@ -418,7 +418,7 @@ func (b *Bot) replyAPIError(c *CmdCtx, err error) {
 	}
 	b.log.Warn("command failed", "command", name, "err", err)
 	if c != nil {
-		b.reply(c, "❌ "+truncate(apiErrorText(err), 1500))
+		b.reply(c, truncate(apiErrorText(err), 1500))
 	}
 }
 

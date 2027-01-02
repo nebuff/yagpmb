@@ -67,7 +67,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 		}
 		id, ok := parseGiveawayID(c.Args[1])
 		if !ok {
-			b.reply(c, "❌ Give the giveaway number.")
+			b.reply(c, "Give the giveaway number.")
 			return nil
 		}
 		return b.showGiveawayCmd(c, id)
@@ -80,7 +80,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 		if s := strings.TrimSpace(c.Args[3]); s != "" {
 			n, err := strconv.Atoi(s)
 			if err != nil || n < 1 || n > maxGiveawayWinners {
-				b.reply(c, fmt.Sprintf("❌ Winners must be a number from 1 to %d.", maxGiveawayWinners))
+				b.reply(c, fmt.Sprintf("Winners must be a number from 1 to %d.", maxGiveawayWinners))
 				return nil
 			}
 			winners = n
@@ -89,7 +89,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 		if channelArg := strings.TrimSpace(c.Args[4]); channelArg != "" {
 			ch, err := b.findTextChannel(c.CommunityID, channelArg)
 			if err != nil {
-				b.reply(c, "❌ "+err.Error())
+				b.reply(c, err.Error())
 				return nil
 			}
 			channelID = ch.ID
@@ -110,7 +110,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 			b.reply(c, errMsg)
 			return nil
 		}
-		b.reply(c, fmt.Sprintf("✅ Started giveaway `#%d` in %s. Ends %s. Members can click **Enter giveaway**.",
+		b.reply(c, fmt.Sprintf("Started giveaway `#%d` in %s. Ends %s. Members can click **Enter giveaway**.",
 			g.ID, mentionChannel(g.ChannelID), formatUnixTime(g.EndsAt)))
 		return nil
 	case "end", "stop":
@@ -120,7 +120,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 		}
 		id, ok := parseGiveawayID(c.Args[1])
 		if !ok {
-			b.reply(c, "❌ Give the giveaway number.")
+			b.reply(c, "Give the giveaway number.")
 			return nil
 		}
 		g, winners, errMsg, warning, err := b.endGiveawayByID(c.CommunityID, id)
@@ -133,9 +133,9 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 		}
 		var out string
 		if len(winners) == 0 {
-			out = fmt.Sprintf("✅ Ended giveaway `#%d` (**%s**). It had no entries, so no winner was picked.", g.ID, g.Prize)
+			out = fmt.Sprintf("Ended giveaway `#%d` (**%s**). It had no entries, so no winner was picked.", g.ID, g.Prize)
 		} else {
-			out = fmt.Sprintf("✅ Ended giveaway `#%d` (**%s**). Winner(s): %s.", g.ID, g.Prize, giveawayWinnerMentions(winners))
+			out = fmt.Sprintf("Ended giveaway `#%d` (**%s**). Winner(s): %s.", g.ID, g.Prize, giveawayWinnerMentions(winners))
 		}
 		if warning != "" {
 			out += "\n" + warning
@@ -149,7 +149,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 		}
 		id, ok := parseGiveawayID(c.Args[1])
 		if !ok {
-			b.reply(c, "❌ Give the giveaway number.")
+			b.reply(c, "Give the giveaway number.")
 			return nil
 		}
 		count := 1
@@ -157,7 +157,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 			if s := strings.TrimSpace(c.Args[2]); s != "" {
 				n, err := strconv.Atoi(s)
 				if err != nil || n < 1 || n > maxGiveawayWinners {
-					b.reply(c, fmt.Sprintf("❌ Winners must be a number from 1 to %d.", maxGiveawayWinners))
+					b.reply(c, fmt.Sprintf("Winners must be a number from 1 to %d.", maxGiveawayWinners))
 					return nil
 				}
 				count = n
@@ -171,7 +171,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 			b.reply(c, errMsg)
 			return nil
 		}
-		out := fmt.Sprintf("🎉 Rerolled giveaway `#%d` (**%s**). New winner(s): %s.", g.ID, g.Prize, giveawayWinnerMentions(newWinners))
+		out := fmt.Sprintf("Rerolled giveaway `#%d` (**%s**). New winner(s): %s.", g.ID, g.Prize, giveawayWinnerMentions(newWinners))
 		if warning != "" {
 			out += "\n" + warning
 		}
@@ -184,7 +184,7 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 		}
 		id, ok := parseGiveawayID(c.Args[1])
 		if !ok {
-			b.reply(c, "❌ Give the giveaway number.")
+			b.reply(c, "Give the giveaway number.")
 			return nil
 		}
 		warning, errMsg, err := b.deleteGiveawayByID(c.CommunityID, id)
@@ -195,14 +195,14 @@ func (b *Bot) cmdGiveaway(c *CmdCtx) error {
 			b.reply(c, errMsg)
 			return nil
 		}
-		out := fmt.Sprintf("✅ Deleted giveaway `#%d`.", id)
+		out := fmt.Sprintf("Deleted giveaway `#%d`.", id)
 		if warning != "" {
 			out += "\n" + warning
 		}
 		b.reply(c, out)
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand.\n\n"+giveawayHelp())
+		b.reply(c, "Unknown subcommand.\n\n"+giveawayHelp())
 		return nil
 	}
 }
@@ -246,7 +246,7 @@ func (b *Bot) showGiveawayCmd(c *CmdCtx, id int64) error {
 	g, err := b.db.GetGiveaway(c.CommunityID, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			b.reply(c, fmt.Sprintf("❌ Giveaway `#%d` does not exist.", id))
+			b.reply(c, fmt.Sprintf("Giveaway `#%d` does not exist.", id))
 			return nil
 		}
 		return err
@@ -333,40 +333,40 @@ func (b *Bot) checkGiveawayRole(communityID int64, role *mooted.Role) error {
 func (b *Bot) createGiveaway(communityID, channelID int64, prize, description, durationArg string, winnerCount int, roleArg string, hostID int64, hostName string) (*store.Giveaway, string, error) {
 	prize = strings.TrimSpace(prize)
 	if prize == "" {
-		return nil, "❌ Give the giveaway a prize.", nil
+		return nil, "Give the giveaway a prize.", nil
 	}
 	if len([]rune(prize)) > 200 {
-		return nil, "❌ The prize must be 200 characters or fewer.", nil
+		return nil, "The prize must be 200 characters or fewer.", nil
 	}
 	description = strings.TrimSpace(description)
 	if len([]rune(description)) > 2000 {
-		return nil, "❌ The description must be 2000 characters or fewer.", nil
+		return nil, "The description must be 2000 characters or fewer.", nil
 	}
 	d, err := parseDuration(durationArg)
 	if err != nil || d < minGiveawayDuration {
-		return nil, "❌ Give a valid duration like 10m, 2h, 1d or 1w.", nil
+		return nil, "Give a valid duration like 10m, 2h, 1d or 1w.", nil
 	}
 	if d > maxGiveawayDuration {
-		return nil, "❌ The duration must be 1 year or less.", nil
+		return nil, "The duration must be 1 year or less.", nil
 	}
 	if winnerCount < 1 || winnerCount > maxGiveawayWinners {
-		return nil, fmt.Sprintf("❌ Winners must be a number from 1 to %d.", maxGiveawayWinners), nil
+		return nil, fmt.Sprintf("Winners must be a number from 1 to %d.", maxGiveawayWinners), nil
 	}
 	if channelID < 1 {
-		return nil, "❌ Choose a text channel.", nil
+		return nil, "Choose a text channel.", nil
 	}
 	ch, err := b.findTextChannel(communityID, int64String(channelID))
 	if err != nil {
-		return nil, "❌ " + err.Error(), nil
+		return nil, err.Error(), nil
 	}
 	requiredRoleID := int64(0)
 	if strings.TrimSpace(roleArg) != "" {
 		role, rerr := b.resolveRole(communityID, []string{roleArg})
 		if rerr != nil {
-			return nil, "❌ " + rerr.Error(), nil
+			return nil, rerr.Error(), nil
 		}
 		if cerr := b.checkGiveawayRole(communityID, role); cerr != nil {
-			return nil, "❌ " + cerr.Error(), nil
+			return nil, cerr.Error(), nil
 		}
 		requiredRoleID = role.ID
 	}
@@ -396,11 +396,11 @@ func (b *Bot) createGiveaway(communityID, channelID int64, prize, description, d
 	if err != nil {
 		b.log.Warn("could not post giveaway", "community_id", communityID, "channel_id", ch.ID, "err", err)
 		_, _ = b.db.DeleteGiveaway(communityID, g.ID)
-		return nil, "❌ Could not post the giveaway: " + truncate(apiErrorText(err), 300), nil
+		return nil, "Could not post the giveaway: " + truncate(apiErrorText(err), 300), nil
 	}
 	if msg == nil || msg.ID == 0 {
 		_, _ = b.db.DeleteGiveaway(communityID, g.ID)
-		return nil, "❌ Could not post the giveaway.", nil
+		return nil, "Could not post the giveaway.", nil
 	}
 	g.MessageID = msg.ID
 	if err := b.db.SetGiveawayMessage(communityID, g.ID, msg.ID); err != nil {
@@ -439,7 +439,7 @@ func (b *Bot) giveawayEmbed(g *store.Giveaway, entries int, roleNames map[int64]
 		desc += line
 	}
 	embed := mooted.Embed{
-		Title:       "🎉 " + truncate(g.Prize, 250),
+		Title:       truncate(g.Prize, 250),
 		Description: truncate(desc, 4096),
 		Color:       mooted.Ptr(color),
 		Fields: []mooted.EmbedField{
@@ -503,7 +503,7 @@ func (b *Bot) syncGiveawayMessage(g *store.Giveaway) (string, error) {
 	})
 	if err != nil {
 		b.log.Warn("could not update giveaway message", "community_id", g.CommunityID, "giveaway_id", g.ID, "message_id", g.MessageID, "err", err)
-		return "⚠ Could not update the giveaway message: " + truncate(apiErrorText(err), 200), nil
+		return "Could not update the giveaway message: " + truncate(apiErrorText(err), 200), nil
 	}
 	return "", nil
 }
@@ -538,11 +538,11 @@ func (b *Bot) sendGiveawayAnnouncement(g *store.Giveaway, winners []int64, rerol
 	var content string
 	switch {
 	case len(winners) == 0:
-		content = fmt.Sprintf("😢 Giveaway `#%d` for **%s** ended with no entries, so no winner was picked.", g.ID, truncate(g.Prize, 300))
+		content = fmt.Sprintf("Giveaway `#%d` for **%s** ended with no entries, so no winner was picked.", g.ID, truncate(g.Prize, 300))
 	case reroll:
-		content = fmt.Sprintf("🎉 New winner(s) for giveaway `#%d` (**%s**): %s!", g.ID, truncate(g.Prize, 300), giveawayWinnerMentions(winners))
+		content = fmt.Sprintf("New winner(s) for giveaway `#%d` (**%s**): %s!", g.ID, truncate(g.Prize, 300), giveawayWinnerMentions(winners))
 	default:
-		content = fmt.Sprintf("🎉 Congratulations %s! You won **%s** in giveaway `#%d`!", giveawayWinnerMentions(winners), truncate(g.Prize, 300), g.ID)
+		content = fmt.Sprintf("Congratulations %s! You won **%s** in giveaway `#%d`!", giveawayWinnerMentions(winners), truncate(g.Prize, 300), g.ID)
 	}
 	msg := mooted.MessageOptions{Content: truncate(content, 4000)}
 	if len(winners) > 0 {
@@ -556,12 +556,12 @@ func (b *Bot) endGiveawayByID(communityID, id int64) (*store.Giveaway, []int64, 
 	g, err := b.db.GetGiveaway(communityID, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, nil, fmt.Sprintf("❌ Giveaway `#%d` does not exist.", id), "", nil
+			return nil, nil, fmt.Sprintf("Giveaway `#%d` does not exist.", id), "", nil
 		}
 		return nil, nil, "", "", err
 	}
 	if g.EndedAt != 0 {
-		return g, g.Winners, fmt.Sprintf("❌ Giveaway `#%d` has already ended.", id), "", nil
+		return g, g.Winners, fmt.Sprintf("Giveaway `#%d` has already ended.", id), "", nil
 	}
 	return b.finishGiveaway(g, nowUnix())
 }
@@ -577,7 +577,7 @@ func (b *Bot) finishGiveaway(g *store.Giveaway, now int64) (*store.Giveaway, []i
 		return g, nil, "", "", err
 	}
 	if !updated {
-		return g, nil, fmt.Sprintf("❌ Giveaway `#%d` has already ended.", g.ID), "", nil
+		return g, nil, fmt.Sprintf("Giveaway `#%d` has already ended.", g.ID), "", nil
 	}
 	g.EndedAt = now
 	g.Winners = winners
@@ -590,7 +590,7 @@ func (b *Bot) finishGiveaway(g *store.Giveaway, now int64) (*store.Giveaway, []i
 	}
 	if err := b.sendGiveawayAnnouncement(g, winners, false); err != nil {
 		b.log.Warn("could not announce giveaway winners", "community_id", g.CommunityID, "giveaway_id", g.ID, "err", err)
-		warnings = append(warnings, "⚠ Could not announce the winners: "+truncate(apiErrorText(err), 200))
+		warnings = append(warnings, "Could not announce the winners: "+truncate(apiErrorText(err), 200))
 	}
 	b.log.Info("giveaway ended", "community_id", g.CommunityID, "giveaway_id", g.ID, "entries", len(entries), "winners", winners)
 	return g, winners, "", strings.Join(warnings, "\n"), nil
@@ -600,18 +600,18 @@ func (b *Bot) rerollGiveaway(communityID, id int64, count int) (*store.Giveaway,
 	g, err := b.db.GetGiveaway(communityID, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, nil, fmt.Sprintf("❌ Giveaway `#%d` does not exist.", id), "", nil
+			return nil, nil, fmt.Sprintf("Giveaway `#%d` does not exist.", id), "", nil
 		}
 		return nil, nil, "", "", err
 	}
 	if g.EndedAt == 0 {
-		return g, nil, fmt.Sprintf("❌ Giveaway `#%d` has not ended yet. End it first.", id), "", nil
+		return g, nil, fmt.Sprintf("Giveaway `#%d` has not ended yet. End it first.", id), "", nil
 	}
 	if count < 1 {
 		count = 1
 	}
 	if count > maxGiveawayWinners {
-		return g, nil, fmt.Sprintf("❌ Pick at most %d new winners.", maxGiveawayWinners), "", nil
+		return g, nil, fmt.Sprintf("Pick at most %d new winners.", maxGiveawayWinners), "", nil
 	}
 	entries, err := b.db.ListGiveawayEntries(g.ID)
 	if err != nil {
@@ -628,11 +628,11 @@ func (b *Bot) rerollGiveaway(communityID, id int64, count int) (*store.Giveaway,
 		}
 	}
 	if eligible < count {
-		return g, nil, fmt.Sprintf("❌ Not enough entrants to reroll: need %d new winner(s), but only %d entrant(s) have not won yet.", count, eligible), "", nil
+		return g, nil, fmt.Sprintf("Not enough entrants to reroll: need %d new winner(s), but only %d entrant(s) have not won yet.", count, eligible), "", nil
 	}
 	newWinners := pickGiveawayWinners(entries, count, current)
 	if len(newWinners) == 0 {
-		return g, nil, "❌ Not enough entrants to reroll.", "", nil
+		return g, nil, "Not enough entrants to reroll.", "", nil
 	}
 	keep := len(g.Winners) - count
 	if keep < 0 {
@@ -646,7 +646,7 @@ func (b *Bot) rerollGiveaway(communityID, id int64, count int) (*store.Giveaway,
 		return g, nil, "", "", err
 	}
 	if !updated {
-		return g, nil, fmt.Sprintf("❌ Giveaway `#%d` no longer exists or has not ended.", id), "", nil
+		return g, nil, fmt.Sprintf("Giveaway `#%d` no longer exists or has not ended.", id), "", nil
 	}
 	g.Winners = next
 
@@ -658,7 +658,7 @@ func (b *Bot) rerollGiveaway(communityID, id int64, count int) (*store.Giveaway,
 	}
 	if err := b.sendGiveawayAnnouncement(g, newWinners, true); err != nil {
 		b.log.Warn("could not announce rerolled giveaway winners", "community_id", g.CommunityID, "giveaway_id", g.ID, "err", err)
-		warnings = append(warnings, "⚠ Could not announce the new winners: "+truncate(apiErrorText(err), 200))
+		warnings = append(warnings, "Could not announce the new winners: "+truncate(apiErrorText(err), 200))
 	}
 	b.log.Info("giveaway rerolled", "community_id", g.CommunityID, "giveaway_id", g.ID, "new_winners", newWinners)
 	return g, newWinners, "", strings.Join(warnings, "\n"), nil
@@ -668,7 +668,7 @@ func (b *Bot) deleteGiveawayByID(communityID, id int64) (string, string, error) 
 	g, err := b.db.GetGiveaway(communityID, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return "", fmt.Sprintf("❌ Giveaway `#%d` no longer exists.", id), nil
+			return "", fmt.Sprintf("Giveaway `#%d` no longer exists.", id), nil
 		}
 		return "", "", err
 	}
@@ -677,12 +677,12 @@ func (b *Bot) deleteGiveawayByID(communityID, id int64) (string, string, error) 
 		return "", "", err
 	}
 	if !removed {
-		return "", fmt.Sprintf("❌ Giveaway `#%d` no longer exists.", id), nil
+		return "", fmt.Sprintf("Giveaway `#%d` no longer exists.", id), nil
 	}
 	if g.MessageID != 0 {
 		if err := b.api.DeleteMessage(b.ctx(), g.ChannelID, g.MessageID); err != nil && !isNotFound(err) {
 			b.log.Warn("could not delete giveaway message", "community_id", communityID, "giveaway_id", id, "message_id", g.MessageID, "err", err)
-			return "⚠ Deleted the giveaway, but could not delete its message: " + truncate(apiErrorText(err), 200), "", nil
+			return "Deleted the giveaway, but could not delete its message: " + truncate(apiErrorText(err), 200), "", nil
 		}
 	}
 	b.log.Info("giveaway deleted", "community_id", communityID, "giveaway_id", id)
@@ -752,7 +752,7 @@ func (b *Bot) handleGiveawayComponent(in *mooted.Interaction) {
 	case "enter":
 		b.handleGiveawayEnter(in, arg)
 	default:
-		b.respondInteraction(in, "❌ This giveaway control is not supported.")
+		b.respondInteraction(in, "This giveaway control is not supported.")
 	}
 }
 
@@ -805,22 +805,22 @@ func (b *Bot) interactionHasRole(in *mooted.Interaction, communityID, userID, ro
 func (b *Bot) handleGiveawayEnter(in *mooted.Interaction, idStr string) {
 	id, ok := parseGiveawayID(idStr)
 	if !ok {
-		b.respondInteraction(in, "❌ That giveaway is not valid.")
+		b.respondInteraction(in, "That giveaway is not valid.")
 		return
 	}
 	g, err := b.db.GetGiveaway(interactionCommunityID(in), id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			b.respondInteraction(in, "❌ That giveaway no longer exists.")
+			b.respondInteraction(in, "That giveaway no longer exists.")
 			return
 		}
 		b.log.Warn("could not load giveaway for entry", "community_id", interactionCommunityID(in), "giveaway_id", id, "err", err)
-		b.respondInteraction(in, "❌ Could not load the giveaway. Try again later.")
+		b.respondInteraction(in, "Could not load the giveaway. Try again later.")
 		return
 	}
 	now := nowUnix()
 	if g.EndedAt != 0 || g.EndsAt <= now {
-		b.respondInteraction(in, "❌ This giveaway has ended.")
+		b.respondInteraction(in, "This giveaway has ended.")
 		return
 	}
 	uid := interactionUserID(in)
@@ -831,25 +831,25 @@ func (b *Bot) handleGiveawayEnter(in *mooted.Interaction, idStr string) {
 		has, rerr := b.interactionHasRole(in, g.CommunityID, uid, g.RequiredRoleID)
 		if rerr != nil {
 			b.log.Warn("could not check giveaway role", "community_id", g.CommunityID, "user_id", uid, "role_id", g.RequiredRoleID, "err", rerr)
-			b.respondInteraction(in, "❌ Could not check your roles. Try again later.")
+			b.respondInteraction(in, "Could not check your roles. Try again later.")
 			return
 		}
 		if !has {
-			b.respondInteraction(in, fmt.Sprintf("❌ You need the role %s to enter this giveaway.", mentionRole(g.RequiredRoleID)))
+			b.respondInteraction(in, fmt.Sprintf("You need the role %s to enter this giveaway.", mentionRole(g.RequiredRoleID)))
 			return
 		}
 	}
 	added, err := b.db.AddGiveawayEntry(g.ID, uid, interactionUserName(in), now)
 	if err != nil {
 		b.log.Warn("could not add giveaway entry", "community_id", g.CommunityID, "giveaway_id", g.ID, "user_id", uid, "err", err)
-		b.respondInteraction(in, "❌ Could not enter the giveaway. Try again later.")
+		b.respondInteraction(in, "Could not enter the giveaway. Try again later.")
 		return
 	}
 	if !added {
-		b.respondInteraction(in, fmt.Sprintf("✅ You are already entered in giveaway `#%d`.", g.ID))
+		b.respondInteraction(in, fmt.Sprintf("You are already entered in giveaway `#%d`.", g.ID))
 		return
 	}
-	b.respondInteraction(in, fmt.Sprintf("🎉 You entered giveaway `#%d` for **%s**! Good luck.", g.ID, truncate(g.Prize, 200)))
+	b.respondInteraction(in, fmt.Sprintf("You entered giveaway `#%d` for **%s**! Good luck.", g.ID, truncate(g.Prize, 200)))
 	if notice, serr := b.syncGiveawayMessage(g); serr != nil {
 		b.log.Warn("could not refresh giveaway message after entry", "giveaway_id", g.ID, "err", serr)
 	} else if notice != "" {

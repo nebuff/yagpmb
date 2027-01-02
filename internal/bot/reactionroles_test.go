@@ -157,7 +157,7 @@ func TestGUIReactionRolesFlow(t *testing.T) {
 	// A bad channel is refused and saves nothing.
 	id = e.modalFields(100, "gui:rrcreatemodal", map[string]any{"name": "roles", "channel": []int{999}, "title": "Pick roles"})
 	resp = interactionResponse(t, e.f, id)
-	if resp.Type != "update" || len(resp.Embeds) != 1 || !strings.Contains(resp.Embeds[0].Description, "❌") {
+	if resp.Type != "update" || len(resp.Embeds) != 1 || !strings.Contains(resp.Embeds[0].Description, "not found") {
 		t.Fatalf("bad channel submit gave: %+v", resp)
 	}
 	if groups, _ := e.db.ListReactionRoleGroups(1); len(groups) != 0 {

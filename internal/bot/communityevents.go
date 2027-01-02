@@ -36,7 +36,7 @@ func (b *Bot) cmdEvent(c *CmdCtx) error {
 		b.reply(c, "**Community events**\n`/event list`\n`/event create name:<name> start:<time> [channel:<voice>] [location:<text>] [description:<text>] [end:<time>] [frequency:<none|daily|weekly|monthly>]`\n`/event edit event_id:<id> [name] [description] [status] [start] [end] [location] [frequency]`\n`/event delete event_id:<id>`\nStart and end accept RFC3339 (`2027-01-02T18:00:00Z`), `2027-01-02 18:00` (UTC) or a duration from now such as `2h`.")
 		return nil
 	default:
-		b.reply(c, "❌ Unknown event subcommand. Use `list`, `create`, `edit` or `delete`.")
+		b.reply(c, "Unknown event subcommand. Use `list`, `create`, `edit` or `delete`.")
 		return nil
 	}
 }
@@ -155,25 +155,25 @@ func (b *Bot) eventCreate(c *CmdCtx) error {
 	endArg := get(6)
 	freqArg := get(7)
 	if name == "" {
-		b.reply(c, "❌ Give the event a name.")
+		b.reply(c, "Give the event a name.")
 		return nil
 	}
 	if len([]rune(name)) > 100 {
-		b.reply(c, "❌ The name must be 100 characters or fewer.")
+		b.reply(c, "The name must be 100 characters or fewer.")
 		return nil
 	}
 	start, err := parseEventTime(startArg)
 	if err != nil {
-		b.reply(c, "❌ Start time is not valid. Use RFC3339 (`2027-01-02T18:00:00Z`), `2027-01-02 18:00`, or a duration like `2h`.")
+		b.reply(c, "Start time is not valid. Use RFC3339 (`2027-01-02T18:00:00Z`), `2027-01-02 18:00`, or a duration like `2h`.")
 		return nil
 	}
 	if !start.After(time.Now().Add(-time.Minute)) {
-		b.reply(c, "❌ Start time must be in the future.")
+		b.reply(c, "Start time must be in the future.")
 		return nil
 	}
 	freq, ok := validEventFrequency(freqArg)
 	if !ok {
-		b.reply(c, "❌ Frequency must be none, daily, weekly or monthly.")
+		b.reply(c, "Frequency must be none, daily, weekly or monthly.")
 		return nil
 	}
 	opts := mooted.CreateCommunityEventOptions{
@@ -185,7 +185,7 @@ func (b *Bot) eventCreate(c *CmdCtx) error {
 	if endArg != "" && endArg != "-" {
 		end, err := parseEventTime(endArg)
 		if err != nil || !end.After(start) {
-			b.reply(c, "❌ End time must be valid and after the start time.")
+			b.reply(c, "End time must be valid and after the start time.")
 			return nil
 		}
 		iso := end.UTC().Format(time.RFC3339)
@@ -194,11 +194,11 @@ func (b *Bot) eventCreate(c *CmdCtx) error {
 	if channelArg != "" && channelArg != "-" {
 		ch, err := b.findChannel(c.CommunityID, channelArg)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		if ch.Kind != "" && ch.Kind != "voice" {
-			b.reply(c, "❌ Events can only use a voice channel.")
+			b.reply(c, "Events can only use a voice channel.")
 			return nil
 		}
 		id := ch.ID
@@ -208,7 +208,7 @@ func (b *Bot) eventCreate(c *CmdCtx) error {
 		opts.LocationType = mooted.CommunityEventLocationExternal
 		opts.Location = location
 	} else {
-		b.reply(c, "❌ Give a voice channel or an external location.")
+		b.reply(c, "Give a voice channel or an external location.")
 		return nil
 	}
 	ev, err := b.api.CreateCommunityEvent(b.ctx(), c.CommunityID, opts)
@@ -216,7 +216,7 @@ func (b *Bot) eventCreate(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Created event `#%d` **%s** starting %s.", ev.ID, ev.Name, eventTimeLabel(ev.ScheduledStart)))
+	b.reply(c, fmt.Sprintf("Created event `#%d` **%s** starting %s.", ev.ID, ev.Name, eventTimeLabel(ev.ScheduledStart)))
 	return nil
 }
 
@@ -228,7 +228,7 @@ func (b *Bot) eventEdit(c *CmdCtx) error {
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Args[1]), 10, 64)
 	if err != nil || id < 1 {
-		b.reply(c, "❌ Event ID must be a number.")
+		b.reply(c, "Event ID must be a number.")
 		return nil
 	}
 	get := func(i int) string {
@@ -250,7 +250,7 @@ func (b *Bot) eventEdit(c *CmdCtx) error {
 	if v := get(4); v != "" && v != "-" {
 		st, ok := validEventStatus(v)
 		if !ok {
-			b.reply(c, "❌ Status must be scheduled, active, completed or cancelled.")
+			b.reply(c, "Status must be scheduled, active, completed or cancelled.")
 			return nil
 		}
 		opts.Status = mooted.Some(st)
@@ -259,7 +259,7 @@ func (b *Bot) eventEdit(c *CmdCtx) error {
 	if v := get(5); v != "" && v != "-" {
 		t, err := parseEventTime(v)
 		if err != nil {
-			b.reply(c, "❌ Start time is not valid.")
+			b.reply(c, "Start time is not valid.")
 			return nil
 		}
 		opts.ScheduledStart = mooted.Some(t.UTC().Format(time.RFC3339))
@@ -271,7 +271,7 @@ func (b *Bot) eventEdit(c *CmdCtx) error {
 		} else {
 			t, err := parseEventTime(v)
 			if err != nil {
-				b.reply(c, "❌ End time is not valid. Use `none` to clear it.")
+				b.reply(c, "End time is not valid. Use `none` to clear it.")
 				return nil
 			}
 			opts.ScheduledEnd = mooted.Some(t.UTC().Format(time.RFC3339))
@@ -281,7 +281,7 @@ func (b *Bot) eventEdit(c *CmdCtx) error {
 	if v := get(7); v != "" && v != "-" {
 		ch, err := b.findChannel(c.CommunityID, v)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		opts.LocationType = mooted.Some(mooted.CommunityEventLocationVoice)
@@ -291,14 +291,14 @@ func (b *Bot) eventEdit(c *CmdCtx) error {
 	if v := get(8); v != "" && v != "-" {
 		freq, ok := validEventFrequency(v)
 		if !ok {
-			b.reply(c, "❌ Frequency must be none, daily, weekly or monthly.")
+			b.reply(c, "Frequency must be none, daily, weekly or monthly.")
 			return nil
 		}
 		opts.Frequency = mooted.Some(freq)
 		changed = true
 	}
 	if !changed {
-		b.reply(c, "❌ Give at least one field to change.")
+		b.reply(c, "Give at least one field to change.")
 		return nil
 	}
 	ev, err := b.api.EditCommunityEvent(b.ctx(), c.CommunityID, id, opts)
@@ -306,7 +306,7 @@ func (b *Bot) eventEdit(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Updated event `#%d` **%s** (status: %s, starts %s).", ev.ID, ev.Name, ev.Status, eventTimeLabel(ev.ScheduledStart)))
+	b.reply(c, fmt.Sprintf("Updated event `#%d` **%s** (status: %s, starts %s).", ev.ID, ev.Name, ev.Status, eventTimeLabel(ev.ScheduledStart)))
 	return nil
 }
 
@@ -317,14 +317,14 @@ func (b *Bot) eventDelete(c *CmdCtx) error {
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Args[1]), 10, 64)
 	if err != nil || id < 1 {
-		b.reply(c, "❌ Event ID must be a number.")
+		b.reply(c, "Event ID must be a number.")
 		return nil
 	}
 	if err := b.api.DeleteCommunityEvent(b.ctx(), c.CommunityID, id); err != nil {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Deleted event `#%d`.", id))
+	b.reply(c, fmt.Sprintf("Deleted event `#%d`.", id))
 	return nil
 }
 

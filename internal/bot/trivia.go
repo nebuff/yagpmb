@@ -118,7 +118,7 @@ func (b *Bot) cmdTrivia(c *CmdCtx) error {
 		return b.triviaStartCmd(c)
 	case "stop", "end":
 		if b.stopTrivia(c.ChannelID) {
-			b.reply(c, "🛑 Trivia stopped in this channel.")
+			b.reply(c, "Trivia stopped in this channel.")
 		} else {
 			b.reply(c, "There is no trivia game in this channel.")
 		}
@@ -130,19 +130,19 @@ func (b *Bot) cmdTrivia(c *CmdCtx) error {
 	case "reset":
 		ok, err := b.hasPermission(c.CommunityID, c.Author.ID, "manageCommunity", "manageMessages")
 		if err != nil || !ok {
-			b.reply(c, "❌ You don't have permission to reset the trivia leaderboard.")
+			b.reply(c, "You don't have permission to reset the trivia leaderboard.")
 			return nil
 		}
 		if err := b.db.ResetTriviaScores(c.CommunityID); err != nil {
 			return err
 		}
-		b.reply(c, "✅ Trivia leaderboard reset.")
+		b.reply(c, "Trivia leaderboard reset.")
 		return nil
 	case "help":
 		b.reply(c, "**Trivia**\n`/trivia start [questions:<1-50>] [seconds:<10-120>]` — starts a game in this channel\n`/trivia stop` — stops the game\n`/trivia leaderboard [count:<n>]` — top players\n`/trivia rank [user:<@user>]` — one player's score\n`/trivia reset` — clears the leaderboard\nType your answer in chat. The first correct answer wins the point.")
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand. Use `start`, `stop`, `leaderboard`, `rank`, `reset` or `help`.")
+		b.reply(c, "Unknown subcommand. Use `start`, `stop`, `leaderboard`, `rank`, `reset` or `help`.")
 		return nil
 	}
 }
@@ -152,7 +152,7 @@ func (b *Bot) triviaStartCmd(c *CmdCtx) error {
 	if len(c.Args) > 1 && strings.TrimSpace(c.Args[1]) != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(c.Args[1]))
 		if err != nil || n < 1 || n > 50 {
-			b.reply(c, "❌ Questions must be a number from 1 to 50.")
+			b.reply(c, "Questions must be a number from 1 to 50.")
 			return nil
 		}
 		count = n
@@ -161,7 +161,7 @@ func (b *Bot) triviaStartCmd(c *CmdCtx) error {
 	if len(c.Args) > 2 && strings.TrimSpace(c.Args[2]) != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(c.Args[2]))
 		if err != nil || n < 10 || n > 120 {
-			b.reply(c, "❌ Seconds must be a number from 10 to 120.")
+			b.reply(c, "Seconds must be a number from 10 to 120.")
 			return nil
 		}
 		seconds = n
@@ -169,7 +169,7 @@ func (b *Bot) triviaStartCmd(c *CmdCtx) error {
 	b.triviaMu.Lock()
 	if _, exists := b.triviaSessions[c.ChannelID]; exists {
 		b.triviaMu.Unlock()
-		b.reply(c, "❌ There is already a trivia game running in this channel. Use `/trivia stop` first.")
+		b.reply(c, "There is already a trivia game running in this channel. Use `/trivia stop` first.")
 		return nil
 	}
 	b.triviaMu.Unlock()
@@ -192,7 +192,7 @@ func (b *Bot) triviaStartCmd(c *CmdCtx) error {
 	b.triviaSessions[c.ChannelID] = s
 	b.triviaMu.Unlock()
 
-	b.reply(c, fmt.Sprintf("🎯 Trivia started with %d question(s) in %s. Answer time: %ds.", count, mentionChannel(c.ChannelID), seconds))
+	b.reply(c, fmt.Sprintf("Trivia started with %d question(s) in %s. Answer time: %ds.", count, mentionChannel(c.ChannelID), seconds))
 	b.triviaAsk(s)
 	return nil
 }
@@ -239,7 +239,7 @@ func (b *Bot) triviaTimeout(s *triviaSession, index int) {
 	s.Answered = true
 	q := s.Questions[index]
 	b.triviaMu.Unlock()
-	_, _ = b.send(s.ChannelID, mooted.MessageOptions{Content: fmt.Sprintf("⌛ Time is up! The answer was **%s**.", q.Answer)})
+	_, _ = b.send(s.ChannelID, mooted.MessageOptions{Content: fmt.Sprintf("Time is up! The answer was **%s**.", q.Answer)})
 	b.triviaNext(s)
 }
 
@@ -252,7 +252,7 @@ func (b *Bot) triviaNext(s *triviaSession) {
 
 func (b *Bot) triviaFinish(s *triviaSession) {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "🏁 **Trivia finished!** (%d question(s))\n", s.Total)
+	fmt.Fprintf(&sb, "**Trivia finished!** (%d question(s))\n", s.Total)
 	if len(s.Scores) == 0 {
 		sb.WriteString("Nobody scored this round.\n")
 	} else {
@@ -366,7 +366,7 @@ func (b *Bot) handleTriviaAnswer(msg *mooted.Message) bool {
 	if err != nil {
 		b.log.Warn("could not save trivia score", "err", err)
 	}
-	reply := fmt.Sprintf("✅ %s got it! The answer is **%s**.", mentionUser(msg.Author.ID), q.Answer)
+	reply := fmt.Sprintf("%s got it! The answer is **%s**.", mentionUser(msg.Author.ID), q.Answer)
 	if score != nil {
 		reply += fmt.Sprintf(" (streak %d, total %d points)", score.Streak, score.Score)
 	}
@@ -397,7 +397,7 @@ func (b *Bot) triviaLeaderboardCmd(c *CmdCtx) error {
 		return nil
 	}
 	var sb strings.Builder
-	sb.WriteString("🧠 **Trivia leaderboard**\n")
+	sb.WriteString("**Trivia leaderboard**\n")
 	for i, row := range rows {
 		name := row.Username
 		if name == "" {
@@ -441,7 +441,7 @@ func (b *Bot) triviaRankCmd(c *CmdCtx) error {
 	if rank > 0 {
 		rankLabel = fmt.Sprintf("#%d", rank)
 	}
-	b.reply(c, fmt.Sprintf("🧠 **Trivia rank for %s**: %s\n**Points:** %d · **Correct:** %d · **Incorrect:** %d\n**Current streak:** %d · **Best streak:** %d", mentionUser(m.ID), rankLabel, score.Score, score.Correct, score.Incorrect, score.Streak, score.MaxStreak))
+	b.reply(c, fmt.Sprintf("**Trivia rank for %s**: %s\n**Points:** %d · **Correct:** %d · **Incorrect:** %d\n**Current streak:** %d · **Best streak:** %d", mentionUser(m.ID), rankLabel, score.Score, score.Correct, score.Incorrect, score.Streak, score.MaxStreak))
 	return nil
 }
 

@@ -54,7 +54,7 @@ func (b *Bot) cmdFeed(c *CmdCtx) error {
 		b.reply(c, "**Feeds**\n`/feed add url:<url> channel:<#channel> [kind:<rss|youtube>] [name:<name>]` — announces new items\n`/feed list`\n`/feed remove feed_id:<n>`\n`/feed check` — checks all feeds now\nFor YouTube, give the channel ID (`UC...`) or its feed URL `https://www.youtube.com/feeds/videos.xml?channel_id=UC...`. RSS and Atom feeds work with the `rss` kind.")
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand. Use `add`, `list`, `remove`, `check` or `help`.")
+		b.reply(c, "Unknown subcommand. Use `add`, `list`, `remove`, `check` or `help`.")
 		return nil
 	}
 }
@@ -134,21 +134,21 @@ func (b *Bot) feedAdd(c *CmdCtx) error {
 		kind = strings.ToLower(strings.TrimSpace(c.Args[3]))
 	}
 	if kind != "rss" && kind != "youtube" {
-		b.reply(c, "❌ Kind must be rss or youtube.")
+		b.reply(c, "Kind must be rss or youtube.")
 		return nil
 	}
 	feedURL, errMsg := normalizeFeedURL(kind, rawURL)
 	if errMsg != "" {
-		b.reply(c, "❌ "+errMsg)
+		b.reply(c, errMsg)
 		return nil
 	}
 	if err := validateFeedURL(feedURL); err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	ch, err := b.findTextChannel(c.CommunityID, c.Args[2])
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	name := ""
@@ -157,7 +157,7 @@ func (b *Bot) feedAdd(c *CmdCtx) error {
 	}
 	for _, f := range mustFeeds(b, c.CommunityID) {
 		if strings.EqualFold(f.URL, feedURL) && f.ChannelID == ch.ID {
-			b.reply(c, fmt.Sprintf("❌ That feed is already set for %s as feed `#%d`.", mentionChannel(ch.ID), f.ID))
+			b.reply(c, fmt.Sprintf("That feed is already set for %s as feed `#%d`.", mentionChannel(ch.ID), f.ID))
 			return nil
 		}
 	}
@@ -181,7 +181,7 @@ func (b *Bot) feedAdd(c *CmdCtx) error {
 		_ = b.db.SetFeedState(f.ID, items[0].ID, now)
 		f.LastID = items[0].ID
 	}
-	b.reply(c, fmt.Sprintf("✅ Added feed `#%d` (%s) for %s. New items will be posted there.", f.ID, kind, mentionChannel(ch.ID)))
+	b.reply(c, fmt.Sprintf("Added feed `#%d` (%s) for %s. New items will be posted there.", f.ID, kind, mentionChannel(ch.ID)))
 	return nil
 }
 
@@ -201,7 +201,7 @@ func (b *Bot) feedRemove(c *CmdCtx) error {
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Args[1]), 10, 64)
 	if err != nil || id < 1 {
-		b.reply(c, "❌ Feed ID must be a number.")
+		b.reply(c, "Feed ID must be a number.")
 		return nil
 	}
 	removed, err := b.db.DeleteFeed(c.CommunityID, id)
@@ -212,7 +212,7 @@ func (b *Bot) feedRemove(c *CmdCtx) error {
 		b.reply(c, fmt.Sprintf("Could not find feed `#%d`.", id))
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Removed feed `#%d`.", id))
+	b.reply(c, fmt.Sprintf("Removed feed `#%d`.", id))
 	return nil
 }
 
@@ -234,7 +234,7 @@ func (b *Bot) feedCheckCmd(c *CmdCtx) error {
 		}
 		newItems += n
 	}
-	b.reply(c, fmt.Sprintf("✅ Checked %d feed(s): %d new item(s) announced.", len(feeds), newItems))
+	b.reply(c, fmt.Sprintf("Checked %d feed(s): %d new item(s) announced.", len(feeds), newItems))
 	return nil
 }
 

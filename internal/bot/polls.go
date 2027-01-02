@@ -49,7 +49,7 @@ func (b *Bot) cmdPoll(c *CmdCtx) error {
 	case "end", "close":
 		return b.pollEnd(c)
 	default:
-		b.reply(c, "❌ Unknown poll subcommand. Use `create` or `end`.")
+		b.reply(c, "Unknown poll subcommand. Use `create` or `end`.")
 		return nil
 	}
 }
@@ -82,22 +82,22 @@ func (b *Bot) pollCreate(c *CmdCtx) error {
 	question := strings.TrimSpace(c.Args[1])
 	answers := splitPollAnswers(c.Args[2])
 	if question == "" {
-		b.reply(c, "❌ Give the poll question.")
+		b.reply(c, "Give the poll question.")
 		return nil
 	}
 	if len(question) > 300 {
-		b.reply(c, "❌ The question must be 300 characters or fewer.")
+		b.reply(c, "The question must be 300 characters or fewer.")
 		return nil
 	}
 	if len(answers) < 2 || len(answers) > 10 {
-		b.reply(c, "❌ Give 2 to 10 answers separated by `|`.")
+		b.reply(c, "Give 2 to 10 answers separated by `|`.")
 		return nil
 	}
 	hours := 24
 	if len(c.Args) > 3 && strings.TrimSpace(c.Args[3]) != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(c.Args[3]))
 		if err != nil {
-			b.reply(c, "❌ Duration must be one of the offered choices.")
+			b.reply(c, "Duration must be one of the offered choices.")
 			return nil
 		}
 		hours = n
@@ -110,7 +110,7 @@ func (b *Bot) pollCreate(c *CmdCtx) error {
 		}
 	}
 	if !allowed {
-		b.reply(c, "❌ Duration must be 1, 4, 8, 24, 72, 168 or 336 hours.")
+		b.reply(c, "Duration must be 1, 4, 8, 24, 72, 168 or 336 hours.")
 		return nil
 	}
 	multiple := len(c.Args) > 4 && strings.EqualFold(c.Args[4], "true")
@@ -123,7 +123,7 @@ func (b *Bot) pollCreate(c *CmdCtx) error {
 	}
 	for _, a := range answers {
 		if len([]rune(a)) > 150 {
-			b.reply(c, "❌ Each answer must be 150 characters or fewer.")
+			b.reply(c, "Each answer must be 150 characters or fewer.")
 			return nil
 		}
 		opts.Answers = append(opts.Answers, mooted.PollAnswer{Text: a})
@@ -133,7 +133,7 @@ func (b *Bot) pollCreate(c *CmdCtx) error {
 		b.replyAPIError(c, err)
 		return nil
 	}
-	msg := fmt.Sprintf("✅ Poll created (message `%d`). It runs for %s.", poll.MessageID, formatDuration(timeHours(hours)))
+	msg := fmt.Sprintf("Poll created (message `%d`). It runs for %s.", poll.MessageID, formatDuration(timeHours(hours)))
 	if multiple {
 		msg += " Multiple answers allowed."
 	}
@@ -151,14 +151,14 @@ func (b *Bot) pollEnd(c *CmdCtx) error {
 	}
 	msgID, err := strconv.ParseInt(strings.TrimSpace(c.Args[1]), 10, 64)
 	if err != nil || msgID < 1 {
-		b.reply(c, "❌ Poll message ID must be a number.")
+		b.reply(c, "Poll message ID must be a number.")
 		return nil
 	}
 	channelID := c.ChannelID
 	if len(c.Args) > 2 && strings.TrimSpace(c.Args[2]) != "" && c.Args[2] != "-" {
 		ch, cerr := b.findTextChannel(c.CommunityID, c.Args[2])
 		if cerr != nil {
-			b.reply(c, "❌ "+cerr.Error())
+			b.reply(c, cerr.Error())
 			return nil
 		}
 		channelID = ch.ID

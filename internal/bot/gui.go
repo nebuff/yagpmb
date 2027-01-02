@@ -75,11 +75,11 @@ func (b *Bot) cmdGUI(c *CmdCtx) error {
 	}
 	ok, err := b.hasPermission(c.CommunityID, c.Author.ID, guiPanelPerms...)
 	if err != nil {
-		b.reply(c, "❌ Could not check your permissions: "+truncate(apiErrorText(err), 300))
+		b.reply(c, "Could not check your permissions: "+truncate(apiErrorText(err), 300))
 		return nil
 	}
 	if !ok {
-		b.reply(c, "❌ You need a manager permission (manage messages, channels, roles or community) to use the control panel.")
+		b.reply(c, "You need a manager permission (manage messages, channels, roles or community) to use the control panel.")
 		return nil
 	}
 	embed, comps := b.guiHomeView(c.CommunityID, "")
@@ -275,7 +275,7 @@ func (b *Bot) handleComponentInteraction(in *mooted.Interaction) {
 	case "levelreset":
 		b.guiHandleLevelReset(in)
 	default:
-		b.respondInteraction(in, "❌ This control is not supported. Run `/gui` again.")
+		b.respondInteraction(in, "This control is not supported. Run `/gui` again.")
 	}
 }
 
@@ -337,11 +337,11 @@ func (b *Bot) guiHandleCCModalAdd(in *mooted.Interaction) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: add custom command", "err", err)
-		notice = "❌ Could not save the custom command."
+		notice = "Could not save the custom command."
 	case errMsg != "":
-		notice = "❌ " + errMsg
+		notice = errMsg
 	default:
-		notice = fmt.Sprintf("✅ Added custom command `#%d`.", cc.ID)
+		notice = fmt.Sprintf("Added custom command `#%d`.", cc.ID)
 	}
 	embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), notice)
 	b.guiUpdate(in, embed, comps)
@@ -353,7 +353,7 @@ func (b *Bot) guiHandleCCModalEdit(in *mooted.Interaction, idStr string) {
 	}
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || id < 1 {
-		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), "❌ That custom command is not valid.")
+		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), "That custom command is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -368,13 +368,13 @@ func (b *Bot) guiHandleCCModalEdit(in *mooted.Interaction, idStr string) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: edit custom command", "err", err)
-		notice = "❌ Could not save the custom command."
+		notice = "Could not save the custom command."
 	case errMsg != "":
-		notice = "❌ " + errMsg
+		notice = errMsg
 	case !found:
-		notice = fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id)
+		notice = fmt.Sprintf("Custom command `#%d` no longer exists.", id)
 	default:
-		notice = fmt.Sprintf("✅ Saved custom command `#%d`.", id)
+		notice = fmt.Sprintf("Saved custom command `#%d`.", id)
 	}
 	embed, comps := b.guiCustomCommandView(interactionCommunityID(in), id, notice)
 	b.guiUpdate(in, embed, comps)
@@ -390,11 +390,11 @@ func (b *Bot) guiAllowed(in *mooted.Interaction, perms ...string) bool {
 	ok, err := b.hasPermission(interactionCommunityID(in), uid, perms...)
 	if err != nil {
 		b.log.Warn("gui: permission check failed", "err", err)
-		b.respondInteraction(in, "❌ Could not check your permissions: "+truncate(apiErrorText(err), 300))
+		b.respondInteraction(in, "Could not check your permissions: "+truncate(apiErrorText(err), 300))
 		return false
 	}
 	if !ok {
-		b.respondInteraction(in, "❌ You don't have permission to do that.")
+		b.respondInteraction(in, "You don't have permission to do that.")
 		return false
 	}
 	return true
@@ -463,7 +463,7 @@ func (b *Bot) guiHandleLogPick(in *mooted.Interaction) {
 		return
 	}
 	if _, ok := guiLogKindLabel(kind); !ok {
-		b.respondInteraction(in, "❌ Unknown log type. Run `/gui` again.")
+		b.respondInteraction(in, "Unknown log type. Run `/gui` again.")
 		return
 	}
 	if !b.guiAllowed(in, guiLogPerms(kind)...) {
@@ -476,7 +476,7 @@ func (b *Bot) guiHandleLogPick(in *mooted.Interaction) {
 func (b *Bot) guiHandleLogChannel(in *mooted.Interaction, kind string) {
 	label, ok := guiLogKindLabel(kind)
 	if !ok {
-		b.respondInteraction(in, "❌ Unknown log type. Run `/gui` again.")
+		b.respondInteraction(in, "Unknown log type. Run `/gui` again.")
 		return
 	}
 	if !b.guiAllowed(in, guiLogPerms(kind)...) {
@@ -490,14 +490,14 @@ func (b *Bot) guiHandleLogChannel(in *mooted.Interaction, kind string) {
 	channelID, err := strconv.ParseInt(interactionValue(in, 0), 10, 64)
 	notice := ""
 	if err != nil || channelID < 1 {
-		notice = "❌ That channel is not valid."
+		notice = "That channel is not valid."
 	} else if _, err := b.findTextChannel(interactionCommunityID(in), interactionValue(in, 0)); err != nil {
-		notice = "❌ " + guiUpperFirst(err.Error()) + "."
+		notice = guiUpperFirst(err.Error()) + "."
 	} else if err := b.db.SetLogChannel(interactionCommunityID(in), kind, channelID, nowUnix()); err != nil {
 		b.log.Warn("gui: set log channel", "err", err)
-		notice = "❌ Could not save the log channel."
+		notice = "Could not save the log channel."
 	} else {
-		notice = fmt.Sprintf("✅ %s set to %s.", label, mentionChannel(channelID))
+		notice = fmt.Sprintf("%s set to %s.", label, mentionChannel(channelID))
 	}
 	embed, comps := b.guiLogKindView(interactionCommunityID(in), kind, notice)
 	b.guiUpdate(in, embed, comps)
@@ -506,16 +506,16 @@ func (b *Bot) guiHandleLogChannel(in *mooted.Interaction, kind string) {
 func (b *Bot) guiHandleLogOff(in *mooted.Interaction, kind string) {
 	label, ok := guiLogKindLabel(kind)
 	if !ok {
-		b.respondInteraction(in, "❌ Unknown log type. Run `/gui` again.")
+		b.respondInteraction(in, "Unknown log type. Run `/gui` again.")
 		return
 	}
 	if !b.guiAllowed(in, guiLogPerms(kind)...) {
 		return
 	}
-	notice := fmt.Sprintf("✅ %s turned off.", label)
+	notice := fmt.Sprintf("%s turned off.", label)
 	if err := b.db.SetLogChannel(interactionCommunityID(in), kind, 0, nowUnix()); err != nil {
 		b.log.Warn("gui: turn off log channel", "err", err)
-		notice = "❌ Could not save the log channel."
+		notice = "Could not save the log channel."
 	}
 	embed, comps := b.guiLogKindView(interactionCommunityID(in), kind, notice)
 	b.guiUpdate(in, embed, comps)
@@ -537,10 +537,10 @@ func (b *Bot) guiHandleAutoroleAdd(in *mooted.Interaction) {
 	if len(in.Values) == 0 {
 		notice = ""
 	} else if roleID, err := strconv.ParseInt(interactionValue(in, 0), 10, 64); err != nil || roleID < 1 {
-		notice = "❌ That role is not valid."
+		notice = "That role is not valid."
 	} else if roles, err := b.cache.Roles(b.ctx(), interactionCommunityID(in)); err != nil {
 		b.log.Debug("gui: load roles", "err", err)
-		notice = "❌ Could not load the roles."
+		notice = "Could not load the roles."
 	} else {
 		var role *mooted.Role
 		for i := range roles {
@@ -550,16 +550,16 @@ func (b *Bot) guiHandleAutoroleAdd(in *mooted.Interaction) {
 			}
 		}
 		if role == nil {
-			notice = "❌ That role was not found."
+			notice = "That role was not found."
 		} else if err := b.checkAutoroleAllowed(interactionCommunityID(in), role); err != nil {
-			notice = "❌ " + guiUpperFirst(err.Error()) + "."
+			notice = guiUpperFirst(err.Error()) + "."
 		} else if added, err := b.db.AddAutorole(interactionCommunityID(in), roleID, nowUnix()); err != nil {
 			b.log.Warn("gui: add autorole", "err", err)
-			notice = "❌ Could not save the autorole."
+			notice = "Could not save the autorole."
 		} else if added {
-			notice = fmt.Sprintf("✅ Added %s as an autorole.", role.Name)
+			notice = fmt.Sprintf("Added %s as an autorole.", role.Name)
 		} else {
-			notice = fmt.Sprintf("❌ %s is already an autorole.", role.Name)
+			notice = fmt.Sprintf("%s is already an autorole.", role.Name)
 		}
 	}
 	embed, comps := b.guiAutorolesView(interactionCommunityID(in), notice)
@@ -575,21 +575,21 @@ func (b *Bot) guiHandleAutoroleRemove(in *mooted.Interaction) {
 		roleID, err := strconv.ParseInt(interactionValue(in, 0), 10, 64)
 		switch {
 		case err != nil || roleID < 1:
-			notice = "❌ That role is not valid."
+			notice = "That role is not valid."
 		default:
 			removed, err := b.db.RemoveAutorole(interactionCommunityID(in), roleID)
 			switch {
 			case err != nil:
 				b.log.Warn("gui: remove autorole", "err", err)
-				notice = "❌ Could not remove the autorole."
+				notice = "Could not remove the autorole."
 			case removed:
 				name := b.guiRoleNames(interactionCommunityID(in))[roleID]
 				if name == "" {
 					name = mentionRole(roleID)
 				}
-				notice = fmt.Sprintf("✅ Removed %s from the autoroles.", name)
+				notice = fmt.Sprintf("Removed %s from the autoroles.", name)
 			default:
-				notice = "❌ That role is not an autorole."
+				notice = "That role is not an autorole."
 			}
 		}
 	}
@@ -606,11 +606,11 @@ func (b *Bot) guiHandleAutoroleClear(in *mooted.Interaction) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: clear autoroles", "err", err)
-		notice = "❌ Could not clear the autoroles."
+		notice = "Could not clear the autoroles."
 	case n == 0:
-		notice = "❌ There are no autoroles to clear."
+		notice = "There are no autoroles to clear."
 	default:
-		notice = fmt.Sprintf("✅ Removed %d autorole(s).", n)
+		notice = fmt.Sprintf("Removed %d autorole(s).", n)
 	}
 	embed, comps := b.guiAutorolesView(interactionCommunityID(in), notice)
 	b.guiUpdate(in, embed, comps)
@@ -635,7 +635,7 @@ func (b *Bot) guiHandleRRPick(in *mooted.Interaction) {
 	}
 	groupID, err := strconv.ParseInt(interactionValue(in, 0), 10, 64)
 	if err != nil || groupID < 1 {
-		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "❌ That role menu is not valid.")
+		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "That role menu is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -681,11 +681,11 @@ func (b *Bot) guiHandleRRModalCreate(in *mooted.Interaction) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: add role menu", "err", err)
-		notice = "❌ Could not save the role menu."
+		notice = "Could not save the role menu."
 	case errMsg != "":
 		notice = errMsg
 	default:
-		notice = fmt.Sprintf("✅ Created role menu `%s`.", group.Name)
+		notice = fmt.Sprintf("Created role menu `%s`.", group.Name)
 	}
 	embed, comps := b.guiReactionRolesView(interactionCommunityID(in), notice)
 	b.guiUpdate(in, embed, comps)
@@ -697,12 +697,12 @@ func (b *Bot) guiHandleRRAddForm(in *mooted.Interaction, idStr string) {
 	}
 	groupID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || groupID < 1 {
-		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "❌ That role menu is not valid.")
+		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "That role menu is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	if _, err := b.db.GetReactionRoleGroupByID(interactionCommunityID(in), groupID); err != nil {
-		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "❌ That role menu no longer exists.")
+		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "That role menu no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -711,7 +711,7 @@ func (b *Bot) guiHandleRRAddForm(in *mooted.Interaction, idStr string) {
 		CustomID: guiRRAddModalPrefix + int64String(groupID),
 		Title:    "Add role option",
 		Components: []mooted.Component{
-			guiModalPart("Emoji", "One emoji like 👍, or a custom emoji like :party_cat:.", guiModalInput("emoji", "👍", 1, 60)),
+			guiModalPart("Emoji", "Use one emoji, or a custom emoji like :party_cat:.", guiModalInput("emoji", "Example: :party_cat:", 1, 60)),
 			guiModalPart("Role", "Pick any role in this community. @everyone cannot be assigned.", guiModalRoleSelect("role", "Choose a role")),
 		},
 	}
@@ -726,13 +726,13 @@ func (b *Bot) guiHandleRRModalAddOption(in *mooted.Interaction, idStr string) {
 	}
 	groupID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || groupID < 1 {
-		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "❌ That role menu is not valid.")
+		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "That role menu is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	group, err := b.db.GetReactionRoleGroupByID(interactionCommunityID(in), groupID)
 	if err != nil {
-		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "❌ That role menu no longer exists.")
+		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "That role menu no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -746,11 +746,11 @@ func (b *Bot) guiHandleRRModalAddOption(in *mooted.Interaction, idStr string) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: add role option", "err", err)
-		notice = "❌ Could not save the role option."
+		notice = "Could not save the role option."
 	case errMsg != "":
 		notice = errMsg
 	default:
-		notice = fmt.Sprintf("✅ Added %s to `%s`.", strings.TrimSpace(emoji), group.Name)
+		notice = fmt.Sprintf("Added %s to `%s`.", strings.TrimSpace(emoji), group.Name)
 		if warning != "" {
 			notice += "\n" + warning
 		}
@@ -765,7 +765,7 @@ func (b *Bot) guiHandleRRRemoveOption(in *mooted.Interaction, idStr string) {
 	}
 	groupID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || groupID < 1 {
-		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "❌ That role menu is not valid.")
+		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "That role menu is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -776,19 +776,19 @@ func (b *Bot) guiHandleRRRemoveOption(in *mooted.Interaction, idStr string) {
 	}
 	group, err := b.db.GetReactionRoleGroupByID(interactionCommunityID(in), groupID)
 	if err != nil {
-		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "❌ That role menu no longer exists.")
+		embed, comps := b.guiReactionRolesView(interactionCommunityID(in), "That role menu no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	notice := ""
 	optID, err := strconv.ParseInt(interactionValue(in, 0), 10, 64)
 	if err != nil || optID < 1 {
-		notice = "❌ That option is not valid."
+		notice = "That option is not valid."
 	} else {
 		opts, oerr := b.db.ListReactionRoleOptions(group.ID)
 		if oerr != nil {
 			b.log.Warn("gui: list role options", "err", oerr)
-			notice = "❌ Could not load the role menu."
+			notice = "Could not load the role menu."
 		} else {
 			var target *store.ReactionRoleOption
 			for i := range opts {
@@ -798,17 +798,17 @@ func (b *Bot) guiHandleRRRemoveOption(in *mooted.Interaction, idStr string) {
 				}
 			}
 			if target == nil {
-				notice = "❌ That option no longer exists."
+				notice = "That option no longer exists."
 			} else {
 				warning, errMsg, rerr := b.removeReactionRoleOption(group, target)
 				switch {
 				case rerr != nil:
 					b.log.Warn("gui: remove role option", "err", rerr)
-					notice = "❌ Could not remove the option."
+					notice = "Could not remove the option."
 				case errMsg != "":
 					notice = errMsg
 				default:
-					notice = fmt.Sprintf("✅ Removed %s from `%s`.", target.Emoji, group.Name)
+					notice = fmt.Sprintf("Removed %s from `%s`.", target.Emoji, group.Name)
 					if warning != "" {
 						notice += "\n" + warning
 					}
@@ -827,7 +827,7 @@ func (b *Bot) guiHandleRRDelete(in *mooted.Interaction, idStr string) {
 	groupID, err := strconv.ParseInt(idStr, 10, 64)
 	notice := ""
 	if err != nil || groupID < 1 {
-		notice = "❌ That role menu is not valid."
+		notice = "That role menu is not valid."
 	} else {
 		name := ""
 		if group, gerr := b.db.GetReactionRoleGroupByID(interactionCommunityID(in), groupID); gerr == nil {
@@ -837,14 +837,14 @@ func (b *Bot) guiHandleRRDelete(in *mooted.Interaction, idStr string) {
 		switch {
 		case derr != nil:
 			b.log.Warn("gui: delete role menu", "err", derr)
-			notice = "❌ Could not delete the role menu."
+			notice = "Could not delete the role menu."
 		case errMsg != "":
 			notice = errMsg
 		default:
 			if name != "" {
-				notice = fmt.Sprintf("✅ Deleted role menu `%s`.", name)
+				notice = fmt.Sprintf("Deleted role menu `%s`.", name)
 			} else {
-				notice = "✅ Deleted role menu."
+				notice = "Deleted role menu."
 			}
 			if warning != "" {
 				notice += "\n" + warning
@@ -886,17 +886,17 @@ func (b *Bot) guiHandleAutomodToggle(in *mooted.Interaction, name string) {
 	}
 	rule, err := b.db.GetAutomodRuleByName(interactionCommunityID(in), name)
 	if err != nil {
-		embed, comps := b.guiAutomodView(interactionCommunityID(in), "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodView(interactionCommunityID(in), "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	notice := "✅ Rule enabled."
+	notice := "Rule enabled."
 	if rule.Enabled {
-		notice = "✅ Rule disabled."
+		notice = "Rule disabled."
 	}
 	if _, err := b.db.SetAutomodRuleEnabled(interactionCommunityID(in), name, !rule.Enabled); err != nil {
 		b.log.Warn("gui: toggle automod rule", "err", err)
-		notice = "❌ Could not change the rule."
+		notice = "Could not change the rule."
 	}
 	embed, comps := b.guiAutomodRuleView(interactionCommunityID(in), name, notice)
 	b.guiUpdate(in, embed, comps)
@@ -911,11 +911,11 @@ func (b *Bot) guiHandleAutomodDelete(in *mooted.Interaction, name string) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: delete automod rule", "err", err)
-		notice = "❌ Could not delete the rule."
+		notice = "Could not delete the rule."
 	case removed:
-		notice = fmt.Sprintf("✅ Deleted rule `%s`.", name)
+		notice = fmt.Sprintf("Deleted rule `%s`.", name)
 	default:
-		notice = "❌ That rule no longer exists."
+		notice = "That rule no longer exists."
 	}
 	embed, comps := b.guiAutomodView(interactionCommunityID(in), notice)
 	b.guiUpdate(in, embed, comps)
@@ -946,7 +946,7 @@ func (b *Bot) guiHandleAutomodEditForm(in *mooted.Interaction, name string) {
 	}
 	rule, err := b.db.GetAutomodRuleByName(interactionCommunityID(in), name)
 	if err != nil {
-		embed, comps := b.guiAutomodView(interactionCommunityID(in), "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodView(interactionCommunityID(in), "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -975,23 +975,23 @@ func (b *Bot) guiHandleAutomodModalAdd(in *mooted.Interaction) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: add automod rule", "err", err)
-		notice = "❌ Could not save the rule."
+		notice = "Could not save the rule."
 	case errMsg != "":
 		notice = errMsg
 	default:
 		existing, gerr := b.db.GetAutomodRuleByName(interactionCommunityID(in), rule.Name)
 		switch {
 		case gerr == nil && existing != nil:
-			notice = fmt.Sprintf("❌ A rule named `%s` already exists.", rule.Name)
+			notice = fmt.Sprintf("A rule named `%s` already exists.", rule.Name)
 		case gerr != nil && !errors.Is(gerr, store.ErrNotFound):
 			b.log.Warn("gui: check automod rule", "err", gerr)
-			notice = "❌ Could not save the rule."
+			notice = "Could not save the rule."
 		default:
 			if cerr := b.db.CreateAutomodRule(rule); cerr != nil {
 				b.log.Warn("gui: add automod rule", "err", cerr)
-				notice = "❌ Could not save the rule."
+				notice = "Could not save the rule."
 			} else {
-				notice = fmt.Sprintf("✅ Added rule `%s`.", rule.Name)
+				notice = fmt.Sprintf("Added rule `%s`.", rule.Name)
 			}
 		}
 	}
@@ -1005,7 +1005,7 @@ func (b *Bot) guiHandleAutomodModalEdit(in *mooted.Interaction, name string) {
 	}
 	existing, err := b.db.GetAutomodRuleByName(interactionCommunityID(in), name)
 	if err != nil {
-		embed, comps := b.guiAutomodView(interactionCommunityID(in), "❌ That rule no longer exists.")
+		embed, comps := b.guiAutomodView(interactionCommunityID(in), "That rule no longer exists.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -1016,7 +1016,7 @@ func (b *Bot) guiHandleAutomodModalEdit(in *mooted.Interaction, name string) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: edit automod rule", "err", err)
-		notice = "❌ Could not save the rule."
+		notice = "Could not save the rule."
 	case errMsg != "":
 		notice = errMsg
 	default:
@@ -1027,13 +1027,13 @@ func (b *Bot) guiHandleAutomodModalEdit(in *mooted.Interaction, name string) {
 		switch {
 		case uerr != nil:
 			b.log.Warn("gui: edit automod rule", "err", uerr)
-			notice = "❌ Could not save the rule."
+			notice = "Could not save the rule."
 		case !found:
-			embed, comps := b.guiAutomodView(interactionCommunityID(in), "❌ That rule no longer exists.")
+			embed, comps := b.guiAutomodView(interactionCommunityID(in), "That rule no longer exists.")
 			b.guiUpdate(in, embed, comps)
 			return
 		default:
-			notice = fmt.Sprintf("✅ Saved rule `%s`.", existing.Name)
+			notice = fmt.Sprintf("Saved rule `%s`.", existing.Name)
 		}
 	}
 	embed, comps := b.guiAutomodRuleView(interactionCommunityID(in), existing.Name, notice)
@@ -1059,7 +1059,7 @@ func (b *Bot) guiHandleCCPick(in *mooted.Interaction) {
 	}
 	id, err := strconv.ParseInt(interactionValue(in, 0), 10, 64)
 	if err != nil || id < 1 {
-		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), "❌ That custom command is not valid.")
+		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), "That custom command is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -1074,14 +1074,14 @@ func (b *Bot) guiHandleCCDelete(in *mooted.Interaction, idStr string) {
 	notice := ""
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || id < 1 {
-		notice = "❌ That custom command is not valid."
+		notice = "That custom command is not valid."
 	} else if removed, err := b.db.DeleteCustomCommand(interactionCommunityID(in), id); err != nil {
 		b.log.Warn("gui: delete custom command", "err", err)
-		notice = "❌ Could not delete the custom command."
+		notice = "Could not delete the custom command."
 	} else if removed {
-		notice = fmt.Sprintf("✅ Deleted custom command `#%d`.", id)
+		notice = fmt.Sprintf("Deleted custom command `#%d`.", id)
 	} else {
-		notice = fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id)
+		notice = fmt.Sprintf("Custom command `#%d` no longer exists.", id)
 	}
 	embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), notice)
 	b.guiUpdate(in, embed, comps)
@@ -1093,23 +1093,23 @@ func (b *Bot) guiHandleCCToggle(in *mooted.Interaction, idStr string) {
 	}
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || id < 1 {
-		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), "❌ That custom command is not valid.")
+		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), "That custom command is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	cc, err := b.db.GetCustomCommand(interactionCommunityID(in), id)
 	if err != nil {
-		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id))
+		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), fmt.Sprintf("Custom command `#%d` no longer exists.", id))
 		b.guiUpdate(in, embed, comps)
 		return
 	}
-	notice := fmt.Sprintf("✅ Custom command `#%d` disabled.", id)
+	notice := fmt.Sprintf("Custom command `#%d` disabled.", id)
 	if !cc.Enabled {
-		notice = fmt.Sprintf("✅ Custom command `#%d` enabled.", id)
+		notice = fmt.Sprintf("Custom command `#%d` enabled.", id)
 	}
 	if _, err := b.db.SetCustomCommandEnabled(interactionCommunityID(in), id, !cc.Enabled); err != nil {
 		b.log.Warn("gui: toggle custom command", "err", err)
-		notice = "❌ Could not change the custom command."
+		notice = "Could not change the custom command."
 	}
 	embed, comps := b.guiCustomCommandView(interactionCommunityID(in), id, notice)
 	b.guiUpdate(in, embed, comps)
@@ -1121,13 +1121,13 @@ func (b *Bot) guiHandleCCEditForm(in *mooted.Interaction, idStr string) {
 	}
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || id < 1 {
-		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), "❌ That custom command is not valid.")
+		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), "That custom command is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	cc, err := b.db.GetCustomCommand(interactionCommunityID(in), id)
 	if err != nil {
-		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id))
+		embed, comps := b.guiCustomCommandsView(interactionCommunityID(in), fmt.Sprintf("Custom command `#%d` no longer exists.", id))
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -1239,7 +1239,7 @@ func (b *Bot) guiReactionRolesView(communityID int64, notice string) (mooted.Emb
 func (b *Bot) guiReactionRoleView(communityID, groupID int64, notice string) (mooted.Embed, []mooted.Component) {
 	group, err := b.db.GetReactionRoleGroupByID(communityID, groupID)
 	if err != nil {
-		return b.guiReactionRolesView(communityID, "❌ That role menu no longer exists.")
+		return b.guiReactionRolesView(communityID, "That role menu no longer exists.")
 	}
 	opts, err := b.db.ListReactionRoleOptions(group.ID)
 	if err != nil {
@@ -1529,7 +1529,7 @@ func (b *Bot) guiAutomodView(communityID int64, notice string) (mooted.Embed, []
 func (b *Bot) guiAutomodRuleView(communityID int64, name, notice string) (mooted.Embed, []mooted.Component) {
 	rule, err := b.db.GetAutomodRuleByName(communityID, name)
 	if err != nil {
-		return b.guiAutomodView(communityID, "❌ That rule no longer exists.")
+		return b.guiAutomodView(communityID, "That rule no longer exists.")
 	}
 	state := "off"
 	if rule.Enabled {
@@ -1615,7 +1615,7 @@ func (b *Bot) guiCustomCommandView(communityID, id int64, notice string) (mooted
 	cmds, err := b.db.ListCustomCommands(communityID)
 	if err != nil {
 		b.log.Warn("gui: list custom commands", "err", err)
-		return b.guiCustomCommandsView(communityID, "❌ Could not load the custom commands.")
+		return b.guiCustomCommandsView(communityID, "Could not load the custom commands.")
 	}
 	var cc *store.CustomCommand
 	for i := range cmds {
@@ -1625,7 +1625,7 @@ func (b *Bot) guiCustomCommandView(communityID, id int64, notice string) (mooted
 		}
 	}
 	if cc == nil {
-		return b.guiCustomCommandsView(communityID, fmt.Sprintf("❌ Custom command `#%d` no longer exists.", id))
+		return b.guiCustomCommandsView(communityID, fmt.Sprintf("Custom command `#%d` no longer exists.", id))
 	}
 	kind := "ignores case"
 	if cc.CaseSensitive {

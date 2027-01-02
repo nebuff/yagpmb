@@ -354,7 +354,10 @@ func automodMultiEffectSummary(rule *store.AutomodRule) string {
 	if rule.DeleteMessage {
 		parts = append(parts, "block message")
 	}
-	if rule.AlertChannelID != 0 {
+	cfg := parseAutomodConfig(rule.Config)
+	if cfg.AlertDM {
+		parts = append(parts, "alert by direct message")
+	} else if rule.AlertChannelID != 0 {
 		parts = append(parts, "alert in "+mentionChannel(rule.AlertChannelID))
 	}
 	switch rule.Action {
@@ -620,7 +623,19 @@ func (b *Bot) evaluateAutomodMulti(rule *store.AutomodRule, cfg automodConfig, m
 
 // applyAutomodAlerts sends the optional alert embed and custom blocked message.
 func (b *Bot) applyAutomodAlerts(rule *store.AutomodRule, msg *mooted.Message, detail string) {
-	if rule.AlertChannelID != 0 {
+	cfg := parseAutomodConfig(rule.Config)
+	if cfg.AlertDM {
+		embed := mooted.Embed{
+			Title: "AutoMod alert",
+			Description: fmt.Sprintf("Your message in %s was caught by rule **%s**.\n**Reason:** %s",
+				mentionChannel(msg.ChannelID), truncate(rule.Name, 100), truncate(detail, 300)),
+			Color:  mooted.Ptr(guiModuleDisabledColor),
+			Footer: &mooted.EmbedFooter{Text: "Automod"},
+		}
+		if _, err := b.api.SendDM(b.ctx(), int64String(msg.Author.ID), mooted.MessageContent{Embeds: []mooted.Embed{embed}}); err != nil {
+			b.log.Warn("automod alert DM failed", "community_id", msg.CommunityID, "rule", rule.Name, "user_id", msg.Author.ID, "err", err)
+		}
+	} else if rule.AlertChannelID != 0 {
 		embed := mooted.Embed{
 			Title: "AutoMod alert",
 			Description: fmt.Sprintf("A message from %s was caught by rule **%s**.\n**Channel:** %s\n**Reason:** %s",

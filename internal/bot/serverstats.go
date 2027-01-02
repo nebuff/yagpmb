@@ -59,19 +59,19 @@ func (b *Bot) cmdStats(c *CmdCtx) error {
 		return b.statsList(c)
 	case "add", "set":
 		if !b.statsCanManage(c) {
-			b.reply(c, "❌ You don't have permission to change server stats counters.")
+			b.reply(c, "You don't have permission to change server stats counters.")
 			return nil
 		}
 		return b.statsAdd(c)
 	case "remove", "del", "delete", "rm":
 		if !b.statsCanManage(c) {
-			b.reply(c, "❌ You don't have permission to change server stats counters.")
+			b.reply(c, "You don't have permission to change server stats counters.")
 			return nil
 		}
 		return b.statsRemove(c)
 	case "refresh", "update":
 		if !b.statsCanManage(c) {
-			b.reply(c, "❌ You don't have permission to refresh server stats counters.")
+			b.reply(c, "You don't have permission to refresh server stats counters.")
 			return nil
 		}
 		count, err := b.refreshStatCounters(c.CommunityID)
@@ -79,13 +79,13 @@ func (b *Bot) cmdStats(c *CmdCtx) error {
 			b.replyAPIError(c, err)
 			return nil
 		}
-		b.reply(c, fmt.Sprintf("✅ Refreshed %d counter channel(s).", count))
+		b.reply(c, fmt.Sprintf("Refreshed %d counter channel(s).", count))
 		return nil
 	case "help":
 		b.reply(c, "**Server stats**\n`/stats show` — shows member, channel, role and message stats\nAdd, remove and refresh counter channels in `/gui` under Server stats. Counters are renamed every few minutes with live numbers.")
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand. Use `show` or `help`. Open `/gui` to manage counter channels.")
+		b.reply(c, "Unknown subcommand. Use `show` or `help`. Open `/gui` to manage counter channels.")
 		return nil
 	}
 }
@@ -231,7 +231,7 @@ func (b *Bot) statsAdd(c *CmdCtx) error {
 	}
 	ch, err := b.findChannel(c.CommunityID, c.Args[1])
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	kind := strings.ToLower(strings.TrimSpace(c.Args[2]))
@@ -243,7 +243,7 @@ func (b *Bot) statsAdd(c *CmdCtx) error {
 		}
 	}
 	if !valid {
-		b.reply(c, "❌ Kind must be members, channels, roles or messages_today.")
+		b.reply(c, "Kind must be members, channels, roles or messages_today.")
 		return nil
 	}
 	template := ""
@@ -262,11 +262,11 @@ func (b *Bot) statsAdd(c *CmdCtx) error {
 	}
 	if err := b.updateStatCounter(counter); err != nil {
 		b.log.Warn("could not update new stat counter", "err", err)
-		b.reply(c, fmt.Sprintf("✅ Saved counter for %s (%s), but the first rename failed: %s", mentionChannel(ch.ID), kind, truncate(apiErrorText(err), 200)))
+		b.reply(c, fmt.Sprintf("Saved counter for %s (%s), but the first rename failed: %s", mentionChannel(ch.ID), kind, truncate(apiErrorText(err), 200)))
 		return nil
 	}
 	value, _ := b.statValue(c.CommunityID, kind)
-	b.reply(c, fmt.Sprintf("✅ Counter set: %s will be renamed to `%s`.", mentionChannel(ch.ID), renderStatName(template, kind, value)))
+	b.reply(c, fmt.Sprintf("Counter set: %s will be renamed to `%s`.", mentionChannel(ch.ID), renderStatName(template, kind, value)))
 	return nil
 }
 
@@ -277,7 +277,7 @@ func (b *Bot) statsRemove(c *CmdCtx) error {
 	}
 	ch, err := b.findChannel(c.CommunityID, c.Args[1])
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	removed, err := b.db.RemoveStatCounter(c.CommunityID, ch.ID)
@@ -288,7 +288,7 @@ func (b *Bot) statsRemove(c *CmdCtx) error {
 		b.reply(c, fmt.Sprintf("%s is not a counter channel.", mentionChannel(ch.ID)))
 		return nil
 	}
-	b.reply(c, fmt.Sprintf("✅ Removed the counter for %s.", mentionChannel(ch.ID)))
+	b.reply(c, fmt.Sprintf("Removed the counter for %s.", mentionChannel(ch.ID)))
 	return nil
 }
 

@@ -41,26 +41,26 @@ func (b *Bot) cmdTicket(c *CmdCtx) error {
 			b.reply(c, errMsg)
 			return nil
 		}
-		b.reply(c, fmt.Sprintf("✅ Opened ticket `#%d` in %s.", t.ID, mentionChannel(ch.ID)))
+		b.reply(c, fmt.Sprintf("Opened ticket `#%d` in %s.", t.ID, mentionChannel(ch.ID)))
 		return nil
 	case "close":
 		t, err := b.db.GetTicketByChannel(c.CommunityID, c.ChannelID)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
-				b.reply(c, "❌ This channel is not a ticket.")
+				b.reply(c, "This channel is not a ticket.")
 				return nil
 			}
 			return err
 		}
 		if t.UserID != c.Author.ID && !b.isTicketStaff(c.CommunityID, c.Author.ID) {
-			b.reply(c, "❌ Only the ticket owner or staff can close this ticket.")
+			b.reply(c, "Only the ticket owner or staff can close this ticket.")
 			return nil
 		}
 		warning, err := b.closeTicket(c.CommunityID, c.ChannelID, c.Author.ID, authorName(c.Author))
 		if err != nil {
 			return err
 		}
-		out := fmt.Sprintf("🔒 Closed ticket `#%d` and deleted its channel.", t.ID)
+		out := fmt.Sprintf("Closed ticket `#%d` and deleted its channel.", t.ID)
 		if warning != "" {
 			out += "\n" + warning
 		}
@@ -68,7 +68,7 @@ func (b *Bot) cmdTicket(c *CmdCtx) error {
 		return nil
 	case "add", "adduser", "remove", "removeuser":
 		if !b.isTicketStaff(c.CommunityID, c.Author.ID) {
-			b.reply(c, "❌ You don't have permission to manage tickets.")
+			b.reply(c, "You don't have permission to manage tickets.")
 			return nil
 		}
 		if len(c.Args) < 2 {
@@ -81,7 +81,7 @@ func (b *Bot) cmdTicket(c *CmdCtx) error {
 		}
 		if _, err := b.db.GetTicketByChannel(c.CommunityID, c.ChannelID); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
-				b.reply(c, "❌ This channel is not a ticket.")
+				b.reply(c, "This channel is not a ticket.")
 				return nil
 			}
 			return err
@@ -92,19 +92,19 @@ func (b *Bot) cmdTicket(c *CmdCtx) error {
 				b.replyAPIError(c, err)
 				return nil
 			}
-			b.reply(c, fmt.Sprintf("✅ Added %s to this ticket.", mentionUser(m.ID)))
+			b.reply(c, fmt.Sprintf("Added %s to this ticket.", mentionUser(m.ID)))
 		} else {
 			err := b.api.DeleteChannelPermission(b.ctx(), c.ChannelID, "member", m.ID)
 			if err != nil && !isNotFound(err) {
 				b.replyAPIError(c, err)
 				return nil
 			}
-			b.reply(c, fmt.Sprintf("✅ Removed %s from this ticket.", mentionUser(m.ID)))
+			b.reply(c, fmt.Sprintf("Removed %s from this ticket.", mentionUser(m.ID)))
 		}
 		return nil
 	case "rename":
 		if !b.isTicketStaff(c.CommunityID, c.Author.ID) {
-			b.reply(c, "❌ You don't have permission to rename tickets.")
+			b.reply(c, "You don't have permission to rename tickets.")
 			return nil
 		}
 		if len(c.Args) < 2 {
@@ -113,14 +113,14 @@ func (b *Bot) cmdTicket(c *CmdCtx) error {
 		}
 		if _, err := b.db.GetTicketByChannel(c.CommunityID, c.ChannelID); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
-				b.reply(c, "❌ This channel is not a ticket.")
+				b.reply(c, "This channel is not a ticket.")
 				return nil
 			}
 			return err
 		}
 		name := sanitizeChannelName(strings.Join(c.Args[1:], " "))
 		if name == "" {
-			b.reply(c, "❌ Give a valid channel name.")
+			b.reply(c, "Give a valid channel name.")
 			return nil
 		}
 		if _, err := b.api.EditChannel(b.ctx(), c.ChannelID, mooted.EditChannelOptions{Name: mooted.Some(name)}); err != nil {
@@ -128,11 +128,11 @@ func (b *Bot) cmdTicket(c *CmdCtx) error {
 			return nil
 		}
 		b.cache.InvalidateChannels(c.CommunityID)
-		b.reply(c, fmt.Sprintf("✅ Renamed this ticket channel to `%s`.", name))
+		b.reply(c, fmt.Sprintf("Renamed this ticket channel to `%s`.", name))
 		return nil
 	case "list", "ls":
 		if !b.isTicketStaff(c.CommunityID, c.Author.ID) {
-			b.reply(c, "❌ You don't have permission to list tickets.")
+			b.reply(c, "You don't have permission to list tickets.")
 			return nil
 		}
 		tickets, err := b.db.ListTickets(c.CommunityID, true, 25)
@@ -156,19 +156,19 @@ func (b *Bot) cmdTicket(c *CmdCtx) error {
 		return nil
 	case "setup", "config":
 		if !b.isTicketStaff(c.CommunityID, c.Author.ID) {
-			b.reply(c, "❌ You don't have permission to change ticket settings.")
+			b.reply(c, "You don't have permission to change ticket settings.")
 			return nil
 		}
 		return b.ticketSetup(c)
 	case "panel", "panelcreate", "menucreate":
 		if !b.isTicketStaff(c.CommunityID, c.Author.ID) {
-			b.reply(c, "❌ You don't have permission to post the ticket panel.")
+			b.reply(c, "You don't have permission to post the ticket panel.")
 			return nil
 		}
 		return b.ticketPanelCmd(c)
 	case "adminsonly":
 		if !b.isTicketStaff(c.CommunityID, c.Author.ID) {
-			b.reply(c, "❌ You don't have permission to change ticket settings.")
+			b.reply(c, "You don't have permission to change ticket settings.")
 			return nil
 		}
 		b.reply(c, "Ticket commands already require staff permissions (manage messages or community) or the ticket staff role.")
@@ -177,7 +177,7 @@ func (b *Bot) cmdTicket(c *CmdCtx) error {
 		b.reply(c, ticketHelp())
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand.\n\n"+ticketHelp())
+		b.reply(c, "Unknown subcommand.\n\n"+ticketHelp())
 		return nil
 	}
 }
@@ -249,7 +249,7 @@ func (b *Bot) openTicket(communityID, originChannelID, userID int64, username, s
 	}
 	for i := range active {
 		if active[i].UserID == userID {
-			return nil, nil, fmt.Sprintf("❌ You already have an open ticket: %s.", mentionChannel(active[i].ChannelID)), nil
+			return nil, nil, fmt.Sprintf("You already have an open ticket: %s.", mentionChannel(active[i].ChannelID)), nil
 		}
 	}
 	base := sanitizeChannelName("ticket-" + username)
@@ -275,7 +275,7 @@ func (b *Bot) openTicket(communityID, originChannelID, userID int64, username, s
 	}
 	ch, err := b.api.CreateChannel(b.ctx(), communityID, opts)
 	if err != nil {
-		return nil, nil, "❌ Could not create the ticket channel: " + truncate(apiErrorText(err), 300), nil
+		return nil, nil, "Could not create the ticket channel: " + truncate(apiErrorText(err), 300), nil
 	}
 	b.cache.InvalidateChannels(communityID)
 	now := nowUnix()
@@ -300,7 +300,7 @@ func (b *Bot) openTicket(communityID, originChannelID, userID int64, username, s
 		desc += "\n\n**Subject:** " + truncate(subject, 500)
 	}
 	embed := mooted.Embed{
-		Title:       "🎫 " + truncate(title, 250),
+		Title:       truncate(title, 250),
 		Description: desc,
 		Color:       mooted.Ptr(guiEmbedColor),
 		Fields: []mooted.EmbedField{
@@ -363,7 +363,7 @@ func (b *Bot) closeTicket(communityID, channelID, closedBy int64, closerName str
 	warning := ""
 	if err := b.api.DeleteChannel(b.ctx(), channelID); err != nil && !isNotFound(err) {
 		b.log.Warn("could not delete ticket channel", "channel_id", channelID, "err", err)
-		warning = "⚠ Could not delete the channel: " + truncate(apiErrorText(err), 200)
+		warning = "Could not delete the channel: " + truncate(apiErrorText(err), 200)
 	}
 	b.cache.InvalidateChannels(communityID)
 	return warning, nil
@@ -384,11 +384,11 @@ func (b *Bot) ticketSetup(c *CmdCtx) error {
 	if v := get(1); v != "" && v != "-" && v != "off" {
 		role, err := b.resolveRole(c.CommunityID, []string{v})
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		if err := b.checkAssignableRole(c.CommunityID, role); err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		cfg.StaffRoleID = role.ID
@@ -415,7 +415,7 @@ func (b *Bot) ticketSetup(c *CmdCtx) error {
 	if v := get(3); v != "" && v != "-" && v != "off" {
 		ch, err := b.findTextChannel(c.CommunityID, v)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		cfg.LogChannelID = ch.ID
@@ -462,7 +462,7 @@ func (b *Bot) resolveCategory(communityID int64, arg string) (int64, string, err
 		}
 	}
 	sort.Slice(cats, func(i, j int) bool { return cats[i].Name < cats[j].Name })
-	return 0, fmt.Sprintf("❌ Category `%s` not found. Give a category ID or one of the category names.", arg), nil
+	return 0, fmt.Sprintf("Category `%s` not found. Give a category ID or one of the category names.", arg), nil
 }
 
 func (b *Bot) ticketPanelCmd(c *CmdCtx) error {
@@ -480,7 +480,7 @@ func (b *Bot) ticketPanelCmd(c *CmdCtx) error {
 	if v := get(1); v != "" && v != "-" {
 		ch, err := b.findTextChannel(c.CommunityID, v)
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		channelID = ch.ID
@@ -520,7 +520,7 @@ func (b *Bot) ticketPanelCmd(c *CmdCtx) error {
 	if err := b.db.SetTicketConfig(cfg, nowUnix()); err != nil {
 		return err
 	}
-	b.reply(c, fmt.Sprintf("✅ Posted the ticket panel in %s.", mentionChannel(channelID)))
+	b.reply(c, fmt.Sprintf("Posted the ticket panel in %s.", mentionChannel(channelID)))
 	return nil
 }
 
@@ -541,36 +541,36 @@ func (b *Bot) handleTicketComponent(in *mooted.Interaction) {
 		_, ch, errMsg, err := b.openTicket(communityID, in.ChannelID, uid, authorName(in.User), "")
 		if err != nil {
 			b.log.Warn("ticket open failed", "err", err)
-			b.respondInteraction(in, "❌ Could not open a ticket.")
+			b.respondInteraction(in, "Could not open a ticket.")
 			return
 		}
 		if errMsg != "" {
 			b.respondInteraction(in, errMsg)
 			return
 		}
-		b.respondInteraction(in, fmt.Sprintf("✅ Opened your ticket in %s.", mentionChannel(ch.ID)))
+		b.respondInteraction(in, fmt.Sprintf("Opened your ticket in %s.", mentionChannel(ch.ID)))
 	case "close":
 		t, err := b.db.GetTicketByChannel(communityID, in.ChannelID)
 		if err != nil {
-			b.respondInteraction(in, "❌ This channel is not a ticket.")
+			b.respondInteraction(in, "This channel is not a ticket.")
 			return
 		}
 		if t.UserID != uid && !b.isTicketStaff(communityID, uid) {
-			b.respondInteraction(in, "❌ Only the ticket owner or staff can close this ticket.")
+			b.respondInteraction(in, "Only the ticket owner or staff can close this ticket.")
 			return
 		}
 		warning, err := b.closeTicket(communityID, in.ChannelID, uid, authorName(in.User))
 		if err != nil {
 			b.log.Warn("ticket close failed", "err", err)
-			b.respondInteraction(in, "❌ Could not close the ticket.")
+			b.respondInteraction(in, "Could not close the ticket.")
 			return
 		}
-		msg := fmt.Sprintf("🔒 Closed ticket `#%d`.", t.ID)
+		msg := fmt.Sprintf("Closed ticket `#%d`.", t.ID)
 		if warning != "" {
 			msg += "\n" + warning
 		}
 		b.respondInteraction(in, msg)
 	default:
-		b.respondInteraction(in, "❌ Unknown ticket action. Run `/ticket panel` again.")
+		b.respondInteraction(in, "Unknown ticket action. Run `/ticket panel` again.")
 	}
 }

@@ -49,7 +49,7 @@ func (b *Bot) guiHandleGWModalCreate(in *mooted.Interaction) {
 	if s := strings.TrimSpace(interactionFieldString(in, "winners")); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 || n > maxGiveawayWinners {
-			embed, comps := b.guiGiveawaysView(interactionCommunityID(in), fmt.Sprintf("❌ Winners must be a number from 1 to %d.", maxGiveawayWinners))
+			embed, comps := b.guiGiveawaysView(interactionCommunityID(in), fmt.Sprintf("Winners must be a number from 1 to %d.", maxGiveawayWinners))
 			b.guiUpdate(in, embed, comps)
 			return
 		}
@@ -64,7 +64,7 @@ func (b *Bot) guiHandleGWModalCreate(in *mooted.Interaction) {
 		}
 	}
 	if !ok || channelID < 1 {
-		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "❌ Choose a text channel.")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "Choose a text channel.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -81,11 +81,11 @@ func (b *Bot) guiHandleGWModalCreate(in *mooted.Interaction) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: start giveaway", "err", err)
-		notice = "❌ Could not save the giveaway."
+		notice = "Could not save the giveaway."
 	case errMsg != "":
 		notice = errMsg
 	default:
-		notice = fmt.Sprintf("✅ Started giveaway `#%d` in %s.", g.ID, mentionChannel(g.ChannelID))
+		notice = fmt.Sprintf("Started giveaway `#%d` in %s.", g.ID, mentionChannel(g.ChannelID))
 	}
 	embed, comps := b.guiGiveawaysView(interactionCommunityID(in), notice)
 	b.guiUpdate(in, embed, comps)
@@ -102,7 +102,7 @@ func (b *Bot) guiHandleGWPick(in *mooted.Interaction) {
 	}
 	id, ok := parseGiveawayID(interactionValue(in, 0))
 	if !ok {
-		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "❌ That giveaway is not valid.")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "That giveaway is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -116,7 +116,7 @@ func (b *Bot) guiHandleGWEnd(in *mooted.Interaction, idStr string) {
 	}
 	id, ok := parseGiveawayID(idStr)
 	if !ok {
-		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "❌ That giveaway is not valid.")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "That giveaway is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -125,13 +125,13 @@ func (b *Bot) guiHandleGWEnd(in *mooted.Interaction, idStr string) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: end giveaway", "err", err)
-		notice = "❌ Could not end the giveaway."
+		notice = "Could not end the giveaway."
 	case errMsg != "":
 		notice = errMsg
 	case len(winners) == 0:
-		notice = fmt.Sprintf("✅ Ended giveaway `#%d`. It had no entries, so no winner was picked.", id)
+		notice = fmt.Sprintf("Ended giveaway `#%d`. It had no entries, so no winner was picked.", id)
 	default:
-		notice = fmt.Sprintf("✅ Ended giveaway `#%d`. Winner(s): %s.", id, giveawayWinnerMentions(winners))
+		notice = fmt.Sprintf("Ended giveaway `#%d`. Winner(s): %s.", id, giveawayWinnerMentions(winners))
 	}
 	if warning != "" {
 		notice += "\n" + warning
@@ -151,7 +151,7 @@ func (b *Bot) guiHandleGWReroll(in *mooted.Interaction, idStr string) {
 	}
 	id, ok := parseGiveawayID(idStr)
 	if !ok {
-		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "❌ That giveaway is not valid.")
+		embed, comps := b.guiGiveawaysView(interactionCommunityID(in), "That giveaway is not valid.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -160,11 +160,11 @@ func (b *Bot) guiHandleGWReroll(in *mooted.Interaction, idStr string) {
 	switch {
 	case err != nil:
 		b.log.Warn("gui: reroll giveaway", "err", err)
-		notice = "❌ Could not reroll the giveaway."
+		notice = "Could not reroll the giveaway."
 	case errMsg != "":
 		notice = errMsg
 	default:
-		notice = fmt.Sprintf("🎉 Rerolled giveaway `#%d`. New winner(s): %s.", id, giveawayWinnerMentions(newWinners))
+		notice = fmt.Sprintf("Rerolled giveaway `#%d`. New winner(s): %s.", id, giveawayWinnerMentions(newWinners))
 	}
 	if warning != "" {
 		notice += "\n" + warning
@@ -185,17 +185,17 @@ func (b *Bot) guiHandleGWDelete(in *mooted.Interaction, idStr string) {
 	id, ok := parseGiveawayID(idStr)
 	notice := ""
 	if !ok {
-		notice = "❌ That giveaway is not valid."
+		notice = "That giveaway is not valid."
 	} else {
 		warning, errMsg, err := b.deleteGiveawayByID(interactionCommunityID(in), id)
 		switch {
 		case err != nil:
 			b.log.Warn("gui: delete giveaway", "err", err)
-			notice = "❌ Could not delete the giveaway."
+			notice = "Could not delete the giveaway."
 		case errMsg != "":
 			notice = errMsg
 		default:
-			notice = fmt.Sprintf("✅ Deleted giveaway `#%d`.", id)
+			notice = fmt.Sprintf("Deleted giveaway `#%d`.", id)
 			if warning != "" {
 				notice += "\n" + warning
 			}
@@ -280,10 +280,10 @@ func (b *Bot) guiGiveawayView(communityID, id int64, notice string) (mooted.Embe
 	g, err := b.db.GetGiveaway(communityID, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return b.guiGiveawaysView(communityID, "❌ That giveaway no longer exists.")
+			return b.guiGiveawaysView(communityID, "That giveaway no longer exists.")
 		}
 		b.log.Warn("gui: load giveaway", "err", err)
-		return b.guiGiveawaysView(communityID, "❌ Could not load the giveaway.")
+		return b.guiGiveawaysView(communityID, "Could not load the giveaway.")
 	}
 	count, err := b.db.CountGiveawayEntries(g.ID)
 	if err != nil {

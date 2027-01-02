@@ -52,16 +52,16 @@ func (b *Bot) cmdVoiceRole(c *CmdCtx) error {
 		}
 		ch, err := b.findVoiceChannel(c.CommunityID, c.Args[1])
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		role, err := b.resolveRole(c.CommunityID, []string{c.Args[2]})
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		if err := b.checkAssignableRole(c.CommunityID, role); err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		added, err := b.db.AddVoiceRole(&store.VoiceRole{CommunityID: c.CommunityID, ChannelID: ch.ID, RoleID: role.ID, CreatedAt: nowUnix()})
@@ -72,7 +72,7 @@ func (b *Bot) cmdVoiceRole(c *CmdCtx) error {
 			b.reply(c, "That voice role rule already exists.")
 			return nil
 		}
-		b.reply(c, fmt.Sprintf("✅ Members in %s now get %s.", mentionChannel(ch.ID), mentionRole(role.ID)))
+		b.reply(c, fmt.Sprintf("Members in %s now get %s.", mentionChannel(ch.ID), mentionRole(role.ID)))
 		return nil
 	case "remove", "del", "delete", "rm":
 		if len(c.Args) < 3 {
@@ -81,12 +81,12 @@ func (b *Bot) cmdVoiceRole(c *CmdCtx) error {
 		}
 		ch, err := b.findVoiceChannel(c.CommunityID, c.Args[1])
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		role, err := b.resolveRole(c.CommunityID, []string{c.Args[2]})
 		if err != nil {
-			b.reply(c, "❌ "+err.Error())
+			b.reply(c, err.Error())
 			return nil
 		}
 		removed, err := b.db.RemoveVoiceRole(c.CommunityID, ch.ID, role.ID)
@@ -97,7 +97,7 @@ func (b *Bot) cmdVoiceRole(c *CmdCtx) error {
 			b.reply(c, "That voice role rule was not found.")
 			return nil
 		}
-		b.reply(c, fmt.Sprintf("✅ Removed voice role %s for %s.", mentionRole(role.ID), mentionChannel(ch.ID)))
+		b.reply(c, fmt.Sprintf("Removed voice role %s for %s.", mentionRole(role.ID), mentionChannel(ch.ID)))
 		return nil
 	case "clear", "reset":
 		rules, err := b.db.ListVoiceRoles(c.CommunityID)
@@ -109,13 +109,13 @@ func (b *Bot) cmdVoiceRole(c *CmdCtx) error {
 				return err
 			}
 		}
-		b.reply(c, fmt.Sprintf("✅ Removed %d voice role rule(s).", len(rules)))
+		b.reply(c, fmt.Sprintf("Removed %d voice role rule(s).", len(rules)))
 		return nil
 	case "help":
 		b.reply(c, "**Voice roles**\n`/voicerole add channel:<#voice> role:<@role>` — give a role while in that voice channel\n`/voicerole remove channel:<#voice> role:<@role>`\n`/voicerole list`\n`/voicerole clear`")
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand. Use `add`, `remove`, `list`, `clear` or `help`.")
+		b.reply(c, "Unknown subcommand. Use `add`, `remove`, `list`, `clear` or `help`.")
 		return nil
 	}
 }
@@ -159,7 +159,7 @@ func (b *Bot) handleVoiceStateUpdate(ev mooted.Event) {
 	if prev != 0 {
 		b.logEvent(data.CommunityID, "voice", mooted.Embed{
 			Title:       "Left voice",
-			Description: fmt.Sprintf("🔇 %s left %s.", mentionUser(data.UserID), mentionChannel(prev)),
+			Description: fmt.Sprintf("%s left %s.", mentionUser(data.UserID), mentionChannel(prev)),
 			Color:       mooted.Ptr(0x99aab5),
 			Footer:      &mooted.EmbedFooter{Text: "User ID: " + int64String(data.UserID)},
 		})
@@ -167,7 +167,7 @@ func (b *Bot) handleVoiceStateUpdate(ev mooted.Event) {
 	if cur != 0 {
 		b.logEvent(data.CommunityID, "voice", mooted.Embed{
 			Title:       "Joined voice",
-			Description: fmt.Sprintf("🔊 %s joined %s.", mentionUser(data.UserID), mentionChannel(cur)),
+			Description: fmt.Sprintf("%s joined %s.", mentionUser(data.UserID), mentionChannel(cur)),
 			Color:       mooted.Ptr(0x62c65f),
 			Footer:      &mooted.EmbedFooter{Text: "User ID: " + int64String(data.UserID)},
 		})

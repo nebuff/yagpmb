@@ -74,7 +74,7 @@ func (b *Bot) cmdReactionRole(c *CmdCtx) error {
 			b.reply(c, errMsg)
 			return nil
 		}
-		b.reply(c, fmt.Sprintf("✅ Created role menu `%s` in %s. Add roles with `/reactionrole add`.", group.Name, mentionChannel(group.ChannelID)))
+		b.reply(c, fmt.Sprintf("Created role menu `%s` in %s. Add roles with `/reactionrole add`.", group.Name, mentionChannel(group.ChannelID)))
 		return nil
 	case "add", "addrole":
 		if len(c.Args) < 4 {
@@ -89,7 +89,7 @@ func (b *Bot) cmdReactionRole(c *CmdCtx) error {
 			b.reply(c, errMsg)
 			return nil
 		}
-		out := fmt.Sprintf("✅ Added %s to role menu `%s`.", strings.TrimSpace(c.Args[2]), strings.TrimSpace(c.Args[1]))
+		out := fmt.Sprintf("Added %s to role menu `%s`.", strings.TrimSpace(c.Args[2]), strings.TrimSpace(c.Args[1]))
 		if warning != "" {
 			out += "\n" + warning
 		}
@@ -108,7 +108,7 @@ func (b *Bot) cmdReactionRole(c *CmdCtx) error {
 			b.reply(c, errMsg)
 			return nil
 		}
-		out := fmt.Sprintf("✅ Removed %s from role menu `%s`.", strings.TrimSpace(c.Args[2]), strings.TrimSpace(c.Args[1]))
+		out := fmt.Sprintf("Removed %s from role menu `%s`.", strings.TrimSpace(c.Args[2]), strings.TrimSpace(c.Args[1]))
 		if warning != "" {
 			out += "\n" + warning
 		}
@@ -135,14 +135,14 @@ func (b *Bot) cmdReactionRole(c *CmdCtx) error {
 			b.reply(c, errMsg)
 			return nil
 		}
-		out := fmt.Sprintf("✅ Deleted role menu `%s`.", group.Name)
+		out := fmt.Sprintf("Deleted role menu `%s`.", group.Name)
 		if warning != "" {
 			out += "\n" + warning
 		}
 		b.reply(c, out)
 		return nil
 	default:
-		b.reply(c, "❌ Unknown subcommand.\n\n"+reactionRoleHelp())
+		b.reply(c, "Unknown subcommand.\n\n"+reactionRoleHelp())
 		return nil
 	}
 }
@@ -221,7 +221,7 @@ func (b *Bot) showReactionRoleGroup(c *CmdCtx, name string) error {
 // Shared operations used by the slash command and the GUI
 
 // normalizeReactionEmoji trims spaces and drops emoji variation selectors so
-// "👍" and "👍️" match each other.
+// emoji variants with and without the selector match each other.
 func normalizeReactionEmoji(s string) string {
 	s = strings.TrimSpace(s)
 	s = strings.ReplaceAll(s, "\ufe0f", "")
@@ -320,7 +320,7 @@ func (b *Bot) syncReactionRoleMessage(group *store.ReactionRoleGroup) (string, e
 	})
 	if err != nil {
 		b.log.Warn("could not update role menu message", "community_id", group.CommunityID, "group", group.Name, "message_id", group.MessageID, "err", err)
-		return "⚠ Could not update the role menu message: " + truncate(apiErrorText(err), 200), nil
+		return "Could not update the role menu message: " + truncate(apiErrorText(err), 200), nil
 	}
 	return "", nil
 }
@@ -328,36 +328,36 @@ func (b *Bot) syncReactionRoleMessage(group *store.ReactionRoleGroup) (string, e
 func (b *Bot) createReactionRoleMenu(communityID int64, name, channelArg, title, description, exclusiveArg string) (*store.ReactionRoleGroup, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, "❌ Give the role menu a name.", nil
+		return nil, "Give the role menu a name.", nil
 	}
 	if len([]rune(name)) > 50 {
-		return nil, "❌ The name must be 50 characters or fewer.", nil
+		return nil, "The name must be 50 characters or fewer.", nil
 	}
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return nil, "❌ Give the menu a title.", nil
+		return nil, "Give the menu a title.", nil
 	}
 	if len([]rune(title)) > 256 {
-		return nil, "❌ The title must be 256 characters or fewer.", nil
+		return nil, "The title must be 256 characters or fewer.", nil
 	}
 	description = strings.TrimSpace(description)
 	if len([]rune(description)) > 2000 {
-		return nil, "❌ The description must be 2000 characters or fewer.", nil
+		return nil, "The description must be 2000 characters or fewer.", nil
 	}
 	exclusive := false
 	if s := strings.TrimSpace(exclusiveArg); s != "" {
 		v, ok := parseBoolOption(s)
 		if !ok {
-			return nil, "❌ Exclusive must be on or off.", nil
+			return nil, "Exclusive must be on or off.", nil
 		}
 		exclusive = v
 	}
 	ch, err := b.findTextChannel(communityID, channelArg)
 	if err != nil {
-		return nil, "❌ " + err.Error(), nil
+		return nil, err.Error(), nil
 	}
 	if _, err := b.db.GetReactionRoleGroupByName(communityID, name); err == nil {
-		return nil, fmt.Sprintf("❌ A role menu named `%s` already exists.", name), nil
+		return nil, fmt.Sprintf("A role menu named `%s` already exists.", name), nil
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, "", err
 	}
@@ -378,10 +378,10 @@ func (b *Bot) createReactionRoleMenu(communityID int64, name, channelArg, title,
 	})
 	if err != nil {
 		b.log.Warn("could not post role menu", "community_id", communityID, "channel_id", ch.ID, "err", err)
-		return nil, "❌ Could not post the role menu: " + truncate(apiErrorText(err), 300), nil
+		return nil, "Could not post the role menu: " + truncate(apiErrorText(err), 300), nil
 	}
 	if msg == nil || msg.ID == 0 {
-		return nil, "❌ Could not post the role menu.", nil
+		return nil, "Could not post the role menu.", nil
 	}
 	group.MessageID = msg.ID
 	if err := b.db.CreateReactionRoleGroup(group); err != nil {
@@ -398,13 +398,13 @@ func (b *Bot) addReactionRoleOptionToGroup(communityID int64, groupName, emojiAr
 	group, err := b.db.GetReactionRoleGroupByName(communityID, groupName)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, "", fmt.Sprintf("❌ No role menu named `%s`.", groupName), nil
+			return nil, "", fmt.Sprintf("No role menu named `%s`.", groupName), nil
 		}
 		return nil, "", "", err
 	}
 	emoji, errMsg := validateReactionEmoji(emojiArg)
 	if errMsg != "" {
-		return nil, "", "❌ " + errMsg, nil
+		return nil, "", errMsg, nil
 	}
 	opts, err := b.db.ListReactionRoleOptions(group.ID)
 	if err != nil {
@@ -413,22 +413,22 @@ func (b *Bot) addReactionRoleOptionToGroup(communityID int64, groupName, emojiAr
 	norm := normalizeReactionEmoji(emoji)
 	for i := range opts {
 		if normalizeReactionEmoji(opts[i].Emoji) == norm {
-			return nil, "", fmt.Sprintf("❌ This menu already uses %s.", opts[i].Emoji), nil
+			return nil, "", fmt.Sprintf("This menu already uses %s.", opts[i].Emoji), nil
 		}
 	}
 	if len(opts) >= maxReactionRoleOptions {
-		return nil, "", fmt.Sprintf("❌ A role menu can have at most %d roles.", maxReactionRoleOptions), nil
+		return nil, "", fmt.Sprintf("A role menu can have at most %d roles.", maxReactionRoleOptions), nil
 	}
 	role, err := b.resolveRole(communityID, []string{roleArg})
 	if err != nil {
-		return nil, "", "❌ " + err.Error(), nil
+		return nil, "", err.Error(), nil
 	}
 	if err := b.checkAssignableRole(communityID, role); err != nil {
-		return nil, "", "❌ " + err.Error(), nil
+		return nil, "", err.Error(), nil
 	}
 	for i := range opts {
 		if opts[i].RoleID == role.ID {
-			return nil, "", fmt.Sprintf("❌ The role %s is already in this menu.", mentionRole(role.ID)), nil
+			return nil, "", fmt.Sprintf("The role %s is already in this menu.", mentionRole(role.ID)), nil
 		}
 	}
 
@@ -439,7 +439,7 @@ func (b *Bot) addReactionRoleOptionToGroup(communityID int64, groupName, emojiAr
 	var warnings []string
 	if err := b.api.AddReaction(b.ctx(), group.ChannelID, group.MessageID, emoji); err != nil {
 		b.log.Warn("could not add reaction to role menu", "community_id", communityID, "group", group.Name, "emoji", emoji, "err", err)
-		warnings = append(warnings, "⚠ Could not add the bot reaction (check the Add reactions permission): "+truncate(apiErrorText(err), 200))
+		warnings = append(warnings, "Could not add the bot reaction (check the Add reactions permission): "+truncate(apiErrorText(err), 200))
 	}
 	if notice, err := b.syncReactionRoleMessage(group); err != nil {
 		return opt, strings.Join(warnings, "\n"), "", err
@@ -454,13 +454,13 @@ func (b *Bot) removeReactionRoleOptionFromGroup(communityID int64, groupName, em
 	group, err := b.db.GetReactionRoleGroupByName(communityID, groupName)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return "", fmt.Sprintf("❌ No role menu named `%s`.", groupName), nil
+			return "", fmt.Sprintf("No role menu named `%s`.", groupName), nil
 		}
 		return "", "", err
 	}
 	emoji := normalizeReactionEmoji(emojiArg)
 	if emoji == "" {
-		return "", "❌ Give the emoji to remove.", nil
+		return "", "Give the emoji to remove.", nil
 	}
 	opts, err := b.db.ListReactionRoleOptions(group.ID)
 	if err != nil {
@@ -474,7 +474,7 @@ func (b *Bot) removeReactionRoleOptionFromGroup(communityID int64, groupName, em
 		}
 	}
 	if target == nil {
-		return "", fmt.Sprintf("❌ `%s` is not an emoji in menu `%s`.", strings.TrimSpace(emojiArg), group.Name), nil
+		return "", fmt.Sprintf("`%s` is not an emoji in menu `%s`.", strings.TrimSpace(emojiArg), group.Name), nil
 	}
 	return b.removeReactionRoleOption(group, target)
 }
@@ -485,7 +485,7 @@ func (b *Bot) removeReactionRoleOption(group *store.ReactionRoleGroup, opt *stor
 		return "", "", err
 	}
 	if !removed {
-		return "", "❌ That option no longer exists.", nil
+		return "", "That option no longer exists.", nil
 	}
 	if err := b.api.RemoveOwnReaction(b.ctx(), group.ChannelID, group.MessageID, opt.Emoji); err != nil && !isNotFound(err) {
 		b.log.Debug("could not remove role menu reaction", "community_id", group.CommunityID, "emoji", opt.Emoji, "err", err)
@@ -503,7 +503,7 @@ func (b *Bot) deleteReactionRoleGroupByID(communityID, groupID int64) (string, s
 	group, err := b.db.GetReactionRoleGroupByID(communityID, groupID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return "", "❌ That role menu no longer exists.", nil
+			return "", "That role menu no longer exists.", nil
 		}
 		return "", "", err
 	}
@@ -512,11 +512,11 @@ func (b *Bot) deleteReactionRoleGroupByID(communityID, groupID int64) (string, s
 		return "", "", err
 	}
 	if !removed {
-		return "", "❌ That role menu no longer exists.", nil
+		return "", "That role menu no longer exists.", nil
 	}
 	if err := b.api.DeleteMessage(b.ctx(), group.ChannelID, group.MessageID); err != nil && !isNotFound(err) {
 		b.log.Debug("could not delete role menu message", "community_id", communityID, "message_id", group.MessageID, "err", err)
-		return "⚠ Deleted the menu, but could not delete its message: " + truncate(apiErrorText(err), 200), "", nil
+		return "Deleted the menu, but could not delete its message: " + truncate(apiErrorText(err), 200), "", nil
 	}
 	return "", "", nil
 }

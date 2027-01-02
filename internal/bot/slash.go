@@ -593,12 +593,12 @@ func (b *Bot) handleInteraction(ev mooted.Event) {
 	cmd := b.lookupCommand(in.Name)
 	build, ok := slashBuilders[in.Name]
 	if cmd == nil || !ok {
-		b.respondInteraction(&in, "❌ Unknown command. Type `/` in a channel to see the commands.")
+		b.respondInteraction(&in, "Unknown command. Type `/` in a channel to see the commands.")
 		return
 	}
 	args, rest, errMsg := build(&in)
 	if errMsg != "" {
-		b.respondInteraction(&in, "❌ "+errMsg)
+		b.respondInteraction(&in, errMsg)
 		return
 	}
 
@@ -619,17 +619,17 @@ func (b *Bot) handleInteraction(ev mooted.Event) {
 		allow, err := b.hasPermission(c.CommunityID, c.Author.ID, cmd.Permissions...)
 		if err != nil {
 			b.log.Warn("permission check failed", "command", cmd.Name, "err", err)
-			b.reply(c, "❌ Could not check your permissions: "+truncate(apiErrorText(err), 300))
+			b.reply(c, "Could not check your permissions: "+truncate(apiErrorText(err), 300))
 			return
 		}
 		if !allow {
-			b.reply(c, "❌ You don't have permission to use this command.")
+			b.reply(c, "You don't have permission to use this command.")
 			return
 		}
 	}
 	if err := cmd.Run(b, c); err != nil {
 		b.log.Error("slash command error", "command", cmd.Name, "err", err)
-		b.reply(c, "❌ Something went wrong. Check the bot logs.")
+		b.reply(c, "Something went wrong. Check the bot logs.")
 	}
 }
 

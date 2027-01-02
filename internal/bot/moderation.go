@@ -13,22 +13,21 @@ import (
 )
 
 type modStyle struct {
-	Emoji string
 	Verb  string
 	Color int
 }
 
 var modActionStyles = map[string]modStyle{
-	"ban":        {"🔨", "Banned", 0xd64848},
-	"unban":      {"🔓", "Unbanned", 0x62c65f},
-	"kick":       {"👢", "Kicked", 0xf2a013},
-	"mute":       {"🔇", "Muted", 0x57728e},
-	"unmute":     {"🔊", "Unmuted", 0x62c65f},
-	"warn":       {"⚠", "Warned", 0xfca253},
-	"delwarn":    {"🧽", "Warning removed from", 0xfca253},
-	"clearwarns": {"👌", "Cleared warnings", 0x62c65f},
-	"note":       {"📝", "Note added to", 0x607d8b},
-	"delnote":    {"🗑", "Note removed from", 0x607d8b},
+	"ban":        {"Banned", 0xd64848},
+	"unban":      {"Unbanned", 0x62c65f},
+	"kick":       {"Kicked", 0xf2a013},
+	"mute":       {"Muted", 0x57728e},
+	"unmute":     {"Unmuted", 0x62c65f},
+	"warn":       {"Warned", 0xfca253},
+	"delwarn":    {"Warning removed from", 0xfca253},
+	"clearwarns": {"Cleared warnings", 0x62c65f},
+	"note":       {"Note added to", 0x607d8b},
+	"delnote":    {"Note removed from", 0x607d8b},
 }
 
 func (b *Bot) registerModeration() {
@@ -144,7 +143,7 @@ func reasonPhrase(reason string) string {
 }
 
 func actionReply(style modStyle, verb string, targetID int64, duration time.Duration, reason string) string {
-	s := fmt.Sprintf("%s **%s** %s", style.Emoji, verb, mentionUser(targetID))
+	s := fmt.Sprintf("**%s** %s", verb, mentionUser(targetID))
 	if duration > 0 {
 		s += " for " + formatDuration(duration)
 	}
@@ -159,13 +158,13 @@ func formatUnixTime(ts int64) string {
 func (b *Bot) requireMember(c *CmdCtx, arg string) (*mooted.Member, bool) {
 	idStr, ok := parseUserArg(arg)
 	if !ok {
-		b.reply(c, "❌ Please give a user mention or user ID.")
+		b.reply(c, "Please give a user mention or user ID.")
 		return nil, false
 	}
 	m, err := b.api.GetMember(b.ctx(), c.CommunityID, idStr)
 	if err != nil {
 		if isNotFound(err) {
-			b.reply(c, "❌ Member not found.")
+			b.reply(c, "Member not found.")
 		} else {
 			b.replyAPIError(c, err)
 		}
@@ -213,7 +212,7 @@ func (b *Bot) logModAction(communityID int64, action string, targetID int64, tar
 func (b *Bot) modLogEmbed(e *store.ModLogEntry) mooted.Embed {
 	style, ok := modActionStyles[e.Action]
 	if !ok {
-		style = modStyle{"📋", e.Action, 0x607d8b}
+		style = modStyle{e.Action, 0x607d8b}
 	}
 	reason := strings.TrimSpace(e.Reason)
 	if reason == "" {
@@ -223,9 +222,9 @@ func (b *Bot) modLogEmbed(e *store.ModLogEntry) mooted.Embed {
 	if e.UserName != "" {
 		target = fmt.Sprintf("**%s** (<@%d>) *(ID %d)*", e.UserName, e.UserID, e.UserID)
 	}
-	desc := fmt.Sprintf("**%s %s** %s\n📄 **Reason:** %s", style.Emoji, style.Verb, target, reason)
+	desc := fmt.Sprintf("**%s** %s\n**Reason:** %s", style.Verb, target, reason)
 	if e.DurationSeconds > 0 && (e.Action == "ban" || e.Action == "mute") {
-		desc += "\n⏳ **Duration:** " + formatDuration(time.Duration(e.DurationSeconds)*time.Second)
+		desc += "\n**Duration:** " + formatDuration(time.Duration(e.DurationSeconds)*time.Second)
 	}
 	author := e.ModeratorName
 	if author == "" {
@@ -268,7 +267,7 @@ func extractDdays(args []string) (positional []string, days int, errMsg string) 
 func (b *Bot) cmdBan(c *CmdCtx) error {
 	pos, ddays, errMsg := extractDdays(c.Args)
 	if errMsg != "" {
-		b.reply(c, "❌ "+errMsg)
+		b.reply(c, errMsg)
 		return nil
 	}
 	if len(pos) < 1 {
@@ -336,12 +335,12 @@ func (b *Bot) cmdUnban(c *CmdCtx) error {
 	}
 	idStr, ok := parseUserArg(c.Args[0])
 	if !ok {
-		b.reply(c, "❌ Please give a user mention or user ID.")
+		b.reply(c, "Please give a user mention or user ID.")
 		return nil
 	}
 	uid, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		b.reply(c, "❌ Please give a user mention or user ID.")
+		b.reply(c, "Please give a user mention or user ID.")
 		return nil
 	}
 	reason := strings.TrimSpace(strings.Join(c.Args[1:], " "))
@@ -416,7 +415,7 @@ func (b *Bot) cmdMute(c *CmdCtx) error {
 		duration = time.Minute
 	}
 	if duration > 28*24*time.Hour {
-		b.reply(c, "❌ Max mute duration is 28 days.")
+		b.reply(c, "Max mute duration is 28 days.")
 		return nil
 	}
 	reason := strings.TrimSpace(strings.Join(rest, " "))
@@ -480,7 +479,7 @@ func (b *Bot) cmdWarn(c *CmdCtx) error {
 	}
 	reason := strings.TrimSpace(strings.Join(c.Args[1:], " "))
 	if reason == "" {
-		b.reply(c, "❌ Please give a reason.")
+		b.reply(c, "Please give a reason.")
 		return nil
 	}
 	m, ok := b.requireMember(c, c.Args[0])
@@ -522,7 +521,7 @@ func (b *Bot) cmdWarnings(c *CmdCtx) error {
 		return nil
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "⚠ **Warnings for %s** — %d total (newest first)\n", mentionUser(m.ID), len(warns))
+	fmt.Fprintf(&sb, "**Warnings for %s** — %d total (newest first)\n", mentionUser(m.ID), len(warns))
 	for i, w := range warns {
 		if i >= 15 {
 			fmt.Fprintf(&sb, "… and %d more.", len(warns)-15)
@@ -545,7 +544,7 @@ func (b *Bot) cmdDelwarn(c *CmdCtx) error {
 	}
 	id, err := strconv.ParseInt(c.Args[0], 10, 64)
 	if err != nil {
-		b.reply(c, "❌ Warning ID must be a number.")
+		b.reply(c, "Warning ID must be a number.")
 		return nil
 	}
 	w, err := b.db.DeleteWarning(c.CommunityID, id)
@@ -561,7 +560,7 @@ func (b *Bot) cmdDelwarn(c *CmdCtx) error {
 		reason = fmt.Sprintf("Removed warning #%d: %s", w.ID, w.Reason)
 	}
 	b.logModAction(c.CommunityID, "delwarn", w.UserID, "", c.Author.ID, authorName(c.Author), reason, 0)
-	b.reply(c, fmt.Sprintf("🧽 Removed warning #%d from %s.", w.ID, mentionUser(w.UserID)))
+	b.reply(c, fmt.Sprintf("Removed warning #%d from %s.", w.ID, mentionUser(w.UserID)))
 	return nil
 }
 
@@ -572,7 +571,7 @@ func (b *Bot) cmdNote(c *CmdCtx) error {
 	}
 	text := strings.TrimSpace(strings.Join(c.Args[1:], " "))
 	if text == "" {
-		b.reply(c, "❌ Please give the note text.")
+		b.reply(c, "Please give the note text.")
 		return nil
 	}
 	m, ok := b.requireMember(c, c.Args[0])
@@ -592,7 +591,7 @@ func (b *Bot) cmdNote(c *CmdCtx) error {
 		return err
 	}
 	b.logModAction(c.CommunityID, "note", m.ID, memberDisplayName(m), c.Author.ID, authorName(c.Author), text, 0)
-	b.reply(c, fmt.Sprintf("📝 Note #%d added for %s.", nid, mentionUser(m.ID)))
+	b.reply(c, fmt.Sprintf("Note #%d added for %s.", nid, mentionUser(m.ID)))
 	return nil
 }
 
@@ -614,7 +613,7 @@ func (b *Bot) cmdNotes(c *CmdCtx) error {
 		return nil
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "📝 **Notes for %s** — %d total (newest first)\n", mentionUser(m.ID), len(notes))
+	fmt.Fprintf(&sb, "**Notes for %s** — %d total (newest first)\n", mentionUser(m.ID), len(notes))
 	for i, n := range notes {
 		if i >= 15 {
 			fmt.Fprintf(&sb, "… and %d more.", len(notes)-15)
@@ -637,7 +636,7 @@ func (b *Bot) cmdDelnote(c *CmdCtx) error {
 	}
 	id, err := strconv.ParseInt(c.Args[0], 10, 64)
 	if err != nil {
-		b.reply(c, "❌ Note ID must be a number.")
+		b.reply(c, "Note ID must be a number.")
 		return nil
 	}
 	n, err := b.db.DeleteNote(c.CommunityID, id)
@@ -653,7 +652,7 @@ func (b *Bot) cmdDelnote(c *CmdCtx) error {
 		reason = fmt.Sprintf("Removed note #%d: %s", n.ID, n.Text)
 	}
 	b.logModAction(c.CommunityID, "delnote", n.UserID, "", c.Author.ID, authorName(c.Author), reason, 0)
-	b.reply(c, fmt.Sprintf("🗑 Removed note #%d from %s.", n.ID, mentionUser(n.UserID)))
+	b.reply(c, fmt.Sprintf("Removed note #%d from %s.", n.ID, mentionUser(n.UserID)))
 	return nil
 }
 
@@ -739,7 +738,7 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 		}
 	}
 	if parseErr != "" {
-		b.reply(c, "❌ "+parseErr)
+		b.reply(c, parseErr)
 		return nil
 	}
 	if rawRegex != "" {
@@ -749,7 +748,7 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 		}
 		re, err := regexp.Compile(expr)
 		if err != nil {
-			b.reply(c, "❌ Invalid regex: "+err.Error())
+			b.reply(c, "Invalid regex: "+err.Error())
 			return nil
 		}
 		opts.re = re
@@ -759,12 +758,12 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 		return nil
 	}
 	if len(positional) > 2 {
-		b.reply(c, "❌ Too many arguments. Use the clean options: count, user, regex, max_age and so on.")
+		b.reply(c, "Too many arguments. Use the clean options: count, user, regex, max_age and so on.")
 		return nil
 	}
 	n, err := strconv.Atoi(positional[0])
 	if err != nil || n < 1 || n > 100 {
-		b.reply(c, "❌ Number of messages must be between 1 and 100.")
+		b.reply(c, "Number of messages must be between 1 and 100.")
 		return nil
 	}
 	opts.num = n
@@ -772,13 +771,13 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 	if len(positional) == 2 {
 		idStr, ok := parseUserArg(positional[1])
 		if !ok {
-			b.reply(c, "❌ Please give a user mention or user ID as the filter.")
+			b.reply(c, "Please give a user mention or user ID as the filter.")
 			return nil
 		}
 		m, err := b.api.GetMember(b.ctx(), c.CommunityID, idStr)
 		if err != nil {
 			if isNotFound(err) {
-				b.reply(c, "❌ Member not found.")
+				b.reply(c, "Member not found.")
 			} else {
 				b.replyAPIError(c, err)
 			}
@@ -907,9 +906,9 @@ func (b *Bot) cmdClean(c *CmdCtx) error {
 func formatModLogLine(e store.ModLogEntry) string {
 	style, ok := modActionStyles[e.Action]
 	if !ok {
-		style = modStyle{"📋", e.Action, 0x607d8b}
+		style = modStyle{e.Action, 0x607d8b}
 	}
-	line := fmt.Sprintf("`#%d` %s %s %s", e.ID, style.Emoji, style.Verb, mentionUser(e.UserID))
+	line := fmt.Sprintf("`#%d` %s %s", e.ID, style.Verb, mentionUser(e.UserID))
 	if e.DurationSeconds > 0 && (e.Action == "ban" || e.Action == "mute") {
 		line += " (" + formatDuration(time.Duration(e.DurationSeconds)*time.Second) + ")"
 	}
@@ -967,7 +966,7 @@ func (b *Bot) cmdModlog(c *CmdCtx) error {
 func (b *Bot) showModlogForUser(c *CmdCtx, arg string) error {
 	idStr, ok := parseUserArg(arg)
 	if !ok {
-		b.reply(c, "❌ Please give a user mention or user ID.")
+		b.reply(c, "Please give a user mention or user ID.")
 		return nil
 	}
 	return b.showModlogForUserID(c, idStr)
@@ -976,7 +975,7 @@ func (b *Bot) showModlogForUser(c *CmdCtx, arg string) error {
 func (b *Bot) showModlogForUserID(c *CmdCtx, idStr string) error {
 	uid, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		b.reply(c, "❌ Please give a user mention or user ID.")
+		b.reply(c, "Please give a user mention or user ID.")
 		return nil
 	}
 	if u, err := b.api.GetUser(b.ctx(), idStr); err == nil && u != nil && u.ID != 0 {

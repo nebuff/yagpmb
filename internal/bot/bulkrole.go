@@ -158,10 +158,10 @@ func bulkRoleSummary(roleID int64, operation, filter string, res bulkRoleResult)
 	if filterNote == "" {
 		filterNote = "all"
 	}
-	s := fmt.Sprintf("✅ Bulk role %s: %s %s (%s filter) · checked %d · changed %d · failed %d.",
+	s := fmt.Sprintf("Bulk role %s: %s %s (%s filter) · checked %d · changed %d · failed %d.",
 		operation, verb, mentionRole(roleID), filterNote, res.Processed, res.Changed, res.Failed)
 	if res.Truncated {
-		s += "\n⚠ Stopped at the 200 page safety limit. Run it again to continue with the rest."
+		s += "\nStopped at the 200 page safety limit. Run it again to continue with the rest."
 	}
 	return s
 }
@@ -177,7 +177,7 @@ func (b *Bot) cmdBulkRole(c *CmdCtx) error {
 		return nil
 	case "assign", "add", "give", "+", "remove", "take", "del", "delete", "rm", "-":
 	default:
-		b.reply(c, "❌ Unknown bulkrole subcommand.\n\n"+bulkRoleHelp())
+		b.reply(c, "Unknown bulkrole subcommand.\n\n"+bulkRoleHelp())
 		return nil
 	}
 	operation := normalizeBulkOperation(sub)
@@ -187,11 +187,11 @@ func (b *Bot) cmdBulkRole(c *CmdCtx) error {
 	}
 	role, err := b.resolveRole(c.CommunityID, []string{c.Args[1]})
 	if err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	if err := b.checkAssignableRole(c.CommunityID, role); err != nil {
-		b.reply(c, "❌ "+err.Error())
+		b.reply(c, err.Error())
 		return nil
 	}
 	get := func(i int) string {
@@ -204,7 +204,7 @@ func (b *Bot) cmdBulkRole(c *CmdCtx) error {
 	if v := get(2); v != "" {
 		filter = normalizeBulkFilter(v)
 		if filter == "" {
-			b.reply(c, "❌ Unknown filter. Use all, humans, bots, has_role or missing_role.")
+			b.reply(c, "Unknown filter. Use all, humans, bots, has_role or missing_role.")
 			return nil
 		}
 	}
@@ -212,13 +212,13 @@ func (b *Bot) cmdBulkRole(c *CmdCtx) error {
 	if v := get(3); v != "" && v != "-" && v != "none" {
 		fr, ferr := b.resolveRole(c.CommunityID, []string{v})
 		if ferr != nil {
-			b.reply(c, "❌ Filter role: "+ferr.Error())
+			b.reply(c, "Filter role: "+ferr.Error())
 			return nil
 		}
 		filterRoleID = fr.ID
 	}
 	if (filter == "has_role" || filter == "missing_role") && filterRoleID == 0 {
-		b.reply(c, "❌ The has_role and missing_role filters need a filter role.")
+		b.reply(c, "The has_role and missing_role filters need a filter role.")
 		return nil
 	}
 	reason := get(4)
@@ -276,7 +276,7 @@ func (b *Bot) guiHandleBulkModal(in *mooted.Interaction) {
 	communityID := interactionCommunityID(in)
 	roleID, ok := interactionFieldID(in, "role")
 	if !ok || roleID < 1 {
-		embed, comps := b.guiBulkRolesView(communityID, "❌ Choose a target role.")
+		embed, comps := b.guiBulkRolesView(communityID, "Choose a target role.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -289,12 +289,12 @@ func (b *Bot) guiHandleBulkModal(in *mooted.Interaction) {
 		}
 	}
 	if role == nil {
-		embed, comps := b.guiBulkRolesView(communityID, "❌ That role was not found.")
+		embed, comps := b.guiBulkRolesView(communityID, "That role was not found.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
 	if err := b.checkAssignableRole(communityID, role); err != nil {
-		embed, comps := b.guiBulkRolesView(communityID, "❌ "+guiUpperFirst(err.Error())+".")
+		embed, comps := b.guiBulkRolesView(communityID, guiUpperFirst(err.Error())+".")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -308,7 +308,7 @@ func (b *Bot) guiHandleBulkModal(in *mooted.Interaction) {
 	}
 	filterRoleID, _ := interactionFieldID(in, "filter_role")
 	if (filter == "has_role" || filter == "missing_role") && filterRoleID == 0 {
-		embed, comps := b.guiBulkRolesView(communityID, "❌ Choose a filter role for the with/without role filter.")
+		embed, comps := b.guiBulkRolesView(communityID, "Choose a filter role for the with/without role filter.")
 		b.guiUpdate(in, embed, comps)
 		return
 	}
@@ -317,7 +317,7 @@ func (b *Bot) guiHandleBulkModal(in *mooted.Interaction) {
 	notice := ""
 	if err != nil {
 		b.log.Warn("gui: bulk role", "err", err)
-		notice = "❌ Bulk role failed: " + truncate(apiErrorText(err), 200)
+		notice = "Bulk role failed: " + truncate(apiErrorText(err), 200)
 	} else {
 		notice = bulkRoleSummary(roleID, operation, filter, res)
 	}

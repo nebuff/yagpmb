@@ -31,7 +31,7 @@ func (b *Bot) cmdRep(c *CmdCtx) error {
 	case "log", "history":
 		return b.repLog(c)
 	default:
-		b.reply(c, "❌ Unknown subcommand. Use `give`, `take`, `leaderboard` or `log`.")
+		b.reply(c, "Unknown subcommand. Use `give`, `take`, `leaderboard` or `log`.")
 		return nil
 	}
 }
@@ -64,7 +64,7 @@ func (b *Bot) repTransfer(c *CmdCtx, sub string) error {
 		return nil
 	}
 	if m.ID == c.Author.ID {
-		b.reply(c, "❌ You cannot give or take points from yourself.")
+		b.reply(c, "You cannot give or take points from yourself.")
 		return nil
 	}
 	amount := 1
@@ -76,13 +76,13 @@ func (b *Bot) repTransfer(c *CmdCtx, sub string) error {
 		}
 	}
 	if amount < 1 {
-		b.reply(c, "❌ Points must be at least 1.")
+		b.reply(c, "Points must be at least 1.")
 		return nil
 	}
 	isAdmin := b.repAllowedAdmin(c, cfg)
 	if !isAdmin {
 		if amount > cfg.MaxPoints {
-			b.reply(c, fmt.Sprintf("❌ You can give at most %d %s at a time.", cfg.MaxPoints, cfg.PointsName))
+			b.reply(c, fmt.Sprintf("You can give at most %d %s at a time.", cfg.MaxPoints, cfg.PointsName))
 			return nil
 		}
 		if cfg.CooldownSecs > 0 {
@@ -91,7 +91,7 @@ func (b *Bot) repTransfer(c *CmdCtx, sub string) error {
 				return err
 			}
 			if wait := int64(cfg.CooldownSecs) - (nowUnix() - last); last > 0 && wait > 0 {
-				b.reply(c, fmt.Sprintf("⏳ You can give %s again in %s.", mentionUser(m.ID), formatDuration(time.Duration(wait)*time.Second)))
+				b.reply(c, fmt.Sprintf("You can give %s again in %s.", mentionUser(m.ID), formatDuration(time.Duration(wait)*time.Second)))
 				return nil
 			}
 		}
@@ -121,7 +121,7 @@ func (b *Bot) repTransfer(c *CmdCtx, sub string) error {
 	if delta < 0 {
 		verb = "took"
 	}
-	msg := fmt.Sprintf("⭐ %s %s %d %s to %s. They now have %d.", authorName(c.Author), verb, amount, cfg.PointsName, mentionUser(m.ID), total)
+	msg := fmt.Sprintf("%s %s %d %s to %s. They now have %d.", authorName(c.Author), verb, amount, cfg.PointsName, mentionUser(m.ID), total)
 	if reason != "" {
 		msg += " Reason: " + truncate(reason, 200)
 	}
@@ -209,7 +209,7 @@ func (b *Bot) repLeaderboard(c *CmdCtx) error {
 		return nil
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "⭐ **%s leaderboard**\n", guiUpperFirst(cfg.PointsName))
+	fmt.Fprintf(&sb, "**%s leaderboard**\n", guiUpperFirst(cfg.PointsName))
 	for i, row := range rows {
 		fmt.Fprintf(&sb, "`#%d` %s — %d %s\n", i+1, mentionUser(row.UserID), row.Points, cfg.PointsName)
 	}
@@ -244,7 +244,7 @@ func (b *Bot) repLog(c *CmdCtx) error {
 		return nil
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "⭐ **Reputation log for %s**\n", mentionUser(m.ID))
+	fmt.Fprintf(&sb, "**Reputation log for %s**\n", mentionUser(m.ID))
 	for _, e := range entries {
 		sign := "+"
 		if e.Points < 0 {
